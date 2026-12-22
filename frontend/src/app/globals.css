@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+/* ------------------------------------------------------------------
+   Khelo League design tokens
+   Raw values live on :root so they can be reused in plain CSS and are
+   exposed to Tailwind as utilities through @theme inline.
+------------------------------------------------------------------- */
+:root {
+  /* Brand palette */
+  --kl-midnight: #101828;
+  --kl-blue: #1769ff;
+  --kl-orange: #ff7a1a;
+  --kl-light: #f5f7fa;
+
+  /* Supporting tones derived from the palette */
+  --kl-blue-hover: #0f54d6;
+  --kl-blue-tint: #eef4ff;
+  --kl-orange-tint: #fff3e8;
+  --kl-white: #ffffff;
+  --kl-muted: #475467;
+  --kl-border: #e4e7ec;
+  --kl-border-strong: #d0d5dd;
+  --kl-danger: #b42318;
+  --kl-danger-tint: #fef3f2;
+  --kl-success: #067647;
+  --kl-success-tint: #ecfdf3;
+
+  /* Semantic tokens */
+  --background: var(--kl-light);
+  --foreground: var(--kl-midnight);
+}
+
+@theme inline {
+  /* Semantic colours */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--kl-white);
+  --color-muted: var(--kl-muted);
+  --color-border: var(--kl-border);
+  --color-border-strong: var(--kl-border-strong);
+  --color-danger: var(--kl-danger);
+  --color-danger-tint: var(--kl-danger-tint);
+  --color-success: var(--kl-success);
+  --color-success-tint: var(--kl-success-tint);
+
+  /* Brand colours -> bg-midnight, text-blue, border-orange, etc. */
+  --color-midnight: var(--kl-midnight);
+  --color-blue: var(--kl-blue);
+  --color-blue-hover: var(--kl-blue-hover);
+  --color-blue-tint: var(--kl-blue-tint);
+  --color-orange: var(--kl-orange);
+  --color-orange-tint: var(--kl-orange-tint);
+  --color-light: var(--kl-light);
+
+  /* Typography */
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  /* Elevation */
+  --shadow-soft: 0 1px 2px 0 rgb(16 24 40 / 0.05),
+    0 8px 24px -12px rgb(16 24 40 / 0.14);
+  --shadow-card: 0 1px 3px 0 rgb(16 24 40 / 0.06),
+    0 16px 40px -24px rgb(16 24 40 / 0.22);
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  }
+
+  ::selection {
+    background-color: var(--kl-blue);
+    color: var(--kl-white);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--kl-blue);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
