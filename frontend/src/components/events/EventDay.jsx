@@ -8,7 +8,8 @@ import StatusBadge from "./StatusBadge";
 export default function EventDay({ event }) {
   if (!event) return null;
 
-  const { title, date, location, status, posterTone, slug } = event;
+  const { id, title, eventDate, venueName, villageTownCity, posterUrl, approvalStatus } =
+    event;
 
   return (
     <Section
@@ -49,26 +50,26 @@ export default function EventDay({ event }) {
           <div className="mt-8 rounded-2xl border border-white/10 bg-white/5 p-5 backdrop-blur-sm sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h3 className="text-xl font-semibold text-white">{title}</h3>
-              <StatusBadge status={status} onDark />
+              <StatusBadge status={approvalStatus} onDark />
             </div>
 
             <dl className="mt-4 flex flex-col gap-3 text-sm text-white/80 sm:flex-row sm:flex-wrap sm:gap-x-6">
               <div className="flex items-center gap-2">
                 <CalendarDays className="size-4 shrink-0 text-orange" aria-hidden="true" />
                 <dt className="sr-only">Date</dt>
-                <dd>{formatEventDate(date)}</dd>
+                <dd>{formatEventDate(eventDate)}</dd>
               </div>
               <div className="flex items-start gap-2">
                 <MapPin className="mt-0.5 size-4 shrink-0 text-orange" aria-hidden="true" />
                 <dt className="sr-only">Location</dt>
                 <dd>
-                  {location.venue}, {location.city}
+                  {venueName}, {villageTownCity}
                 </dd>
               </div>
             </dl>
 
             <Button
-              href={`/events/${slug}`}
+              href={`/events/${id}`}
               className="mt-6 w-full sm:w-auto"
               aria-label={`View details for ${title}`}
             >
@@ -79,8 +80,9 @@ export default function EventDay({ event }) {
         </div>
 
         <EventPoster
-          date={date}
-          tone={posterTone}
+          date={eventDate}
+          posterUrl={posterUrl}
+          title={title}
           className="aspect-[4/3] rounded-3xl shadow-2xl ring-1 ring-white/10"
         />
       </div>

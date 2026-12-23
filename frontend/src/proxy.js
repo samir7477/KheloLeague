@@ -27,5 +27,6 @@ export const config = {
     "/profile/:path*",
     "/events/new",
     "/events/new/:path*",
+    "/events/:id/edit",
   ],
 };

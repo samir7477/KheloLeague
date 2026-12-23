@@ -7,9 +7,9 @@ export function hasActiveFilters({ query = "", location = "" } = {}) {
 }
 
 /**
- * Filters sample/API event objects by event name and location.
+ * Filters approved API events by search query and location text.
  */
-export function filterEvents(events, { query = "", location = "" } = {}) {
+export function filterEvents(events = [], { query = "", location = "" } = {}) {
   const normalizedQuery = normalize(query);
   const normalizedLocation = normalize(location);
 
@@ -18,15 +18,32 @@ export function filterEvents(events, { query = "", location = "" } = {}) {
   }
 
   return events.filter((event) => {
-    const matchesName =
-      !normalizedQuery || normalize(event.title).includes(normalizedQuery);
+    const searchableText = normalize(
+      [
+        event.title,
+        event.description,
+        event.venueName,
+        event.villageTownCity,
+        event.district,
+        event.state,
+        event.organiserName,
+      ].join(" "),
+    );
 
     const searchableLocation = normalize(
-      [event.location?.venue, event.location?.city, event.location?.state].join(" "),
+      [
+        event.venueName,
+        event.villageTownCity,
+        event.district,
+        event.state,
+      ].join(" "),
     );
+
+    const matchesQuery =
+      !normalizedQuery || searchableText.includes(normalizedQuery);
     const matchesLocation =
       !normalizedLocation || searchableLocation.includes(normalizedLocation);
 
-    return matchesName && matchesLocation;
+    return matchesQuery && matchesLocation;
   });
 }

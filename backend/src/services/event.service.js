@@ -1,0 +1,179 @@
+import mongoose from "mongoose";
+import Event, { EVENT_APPROVAL_STATUSES } from "../models/Event.js";
+import ApiError from "../utils/ApiError.js";
+import {
+  validateEventInput,
+  validateEventUpdateInput,
+} from "../utils/event-validation.js";
+import { toPublicEvent } from "../utils/public-event.js";
+
+function throwValidationError(errors) {
+  if (Object.keys(errors).length > 0) {
+    throw new ApiError(422, "Please fix the highlighted fields.", errors);
+  }
+}
+
+function eventOwnerId(event) {
+  const rawUserId = event?.userId;
+  return String(rawUserId?._id ?? rawUserId ?? "");
+}
+
+function isAdmin(user) {
+  return user?.role === "Admin";
+}
+
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export function assertValidEventId(id) {
+  if (typeof id !== "string" || !/^[0-9a-fA-F]{24}$/.test(id)) {
+    throw new ApiError(400, "Invalid event ID.");
+  }
+}
+
+export async function getApprovedEvents(query = {}) {
+  const filter = { approvalStatus: EVENT_APPROVAL_STATUSES.APPROVED };
+
+  for (const field of ["state", "district", "villageTownCity"]) {
+    const raw = query?.[field];
+    if (typeof raw !== "string" || !raw.trim()) continue;
+    filter[field] = {
+      $regex: `^${escapeRegex(raw.trim())}$`,
+      $options: "i",
+    };
+  }
+
+  const search =
+    typeof query?.search === "string"
+      ? query.search.trim()
+      : typeof query?.q === "string"
+        ? query.q.trim()
+        : "";
+
+  if (search) {
+    filter.$text = { $search: search };
+  }
+
+  let eventsQuery = Event.find(filter);
+
+  if (search) {
+    eventsQuery = eventsQuery.sort({
+      score: { $meta: "textScore" },
+      eventDate: 1,
+      createdAt: -1,
+    });
+  } else {
+    eventsQuery = eventsQuery.sort({ eventDate: 1, createdAt: -1 });
+  }
+
+  const events = await eventsQuery.lean();
+  return events.map(toPublicEvent);
+}
+
+export async function getEventById(id, user = null) {
+  assertValidEventId(id);
+
+  const event = await Event.findById(id).lean();
+  if (!event) {
+    throw new ApiError(404, "Event not found.");
+  }
+
+  const requesterId = user?._id ?? user?.id;
+  const isOwner =
+    requesterId != null && String(requesterId) === eventOwnerId(event);
+  const isApproved = event.approvalStatus === EVENT_APPROVAL_STATUSES.APPROVED;
+
+  if (!isApproved && !isOwner && !isAdmin(user)) {
+    throw new ApiError(404, "Event not found.");
+  }
+
+  return toPublicEvent(event);
+}
+
+export async function getCurrentUserEvents(userId, query = {}) {
+  if (!mongoose.isValidObjectId(userId)) {
+    throw new ApiError(401, "Authentication required. Please log in.");
+  }
+
+  const filter = { userId };
+  const requestedStatus = query?.approvalStatus;
+
+  if (requestedStatus !== undefined && requestedStatus !== "") {
+    if (
+      typeof requestedStatus !== "string" ||
+      !Object.values(EVENT_APPROVAL_STATUSES).includes(requestedStatus)
+    ) {
+      throw new ApiError(422, "Please fix the highlighted fields.", {
+        approvalStatus: "Approval status must be pending, approved, or rejected.",
+      });
+    }
+    filter.approvalStatus = requestedStatus;
+  }
+
+  const events = await Event.find(filter).sort({ createdAt: -1 }).lean();
+  return events.map(toPublicEvent);
+}
+
+export async function createEvent(userId, input = {}) {
+  if (!mongoose.isValidObjectId(userId)) {
+    throw new ApiError(401, "Authentication required. Please log in.");
+  }
+
+  const { values, errors } = validateEventInput(input);
+  throwValidationError(errors);
+
+  const event = await Event.create({
+    userId,
+    ...values,
+    approvalStatus: EVENT_APPROVAL_STATUSES.PENDING,
+  });
+
+  return toPublicEvent(event);
+}
+
+async function loadOwnedEvent(id, userId, action) {
+  assertValidEventId(id);
+
+  const event = await Event.findById(id);
+  if (!event) {
+    throw new ApiError(404, "Event not found.");
+  }
+
+  if (eventOwnerId(event) !== String(userId)) {
+    throw new ApiError(
+      403,
+      `You can only ${action} your own events.`,
+    );
+  }
+
+  return event;
+}
+
+export async function updateEvent(id, userId, input = {}) {
+  const event = await loadOwnedEvent(id, userId, "update");
+
+  const { values, errors } = validateEventUpdateInput(input);
+  throwValidationError(errors);
+
+  const updated = await Event.findByIdAndUpdate(
+    event._id,
+    { $set: values },
+    { returnDocument: "after", runValidators: true },
+  );
+
+  if (!updated) {
+    throw new ApiError(404, "Event not found.");
+  }
+
+  return toPublicEvent(updated);
+}
+
+export async function deleteEvent(id, userId) {
+  const event = await loadOwnedEvent(id, userId, "delete");
+
+  const deleted = await Event.findByIdAndDelete(event._id);
+  if (!deleted) {
+    throw new ApiError(404, "Event not found.");
+  }
+}

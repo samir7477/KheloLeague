@@ -19,6 +19,8 @@ export async function apiRequest(
   { body, headers, credentials = "include", token, ...options } = {},
 ) {
   const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
+  const isBlob = typeof Blob !== "undefined" && body instanceof Blob;
+  const isJsonBody = body !== undefined && !isFormData && !isBlob;
 
   let response;
   try {
@@ -26,14 +28,16 @@ export async function apiRequest(
       ...options,
       credentials,
       headers: {
-        ...(body !== undefined && !isFormData
-          ? { "Content-Type": "application/json" }
-          : {}),
+        ...(isJsonBody ? { "Content-Type": "application/json" } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...headers,
       },
       body:
-        body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
+        body === undefined
+          ? undefined
+          : isFormData || isBlob
+            ? body
+            : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(

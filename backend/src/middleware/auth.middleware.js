@@ -43,6 +43,48 @@ export const protect = asyncHandler(async (req, res, next) => {
   next();
 });
 
+export const optionalAuth = asyncHandler(async (req, res, next) => {
+  const token = getTokenFromRequest(req);
+  if (!token) {
+    next();
+    return;
+  }
+
+  let payload;
+  try {
+    payload = verifyAuthToken(token);
+  } catch {
+    next();
+    return;
+  }
+
+  let user;
+  try {
+    user = await User.findById(payload.sub);
+  } catch {
+    next();
+    return;
+  }
+
+  if (!user) {
+    next();
+    return;
+  }
+
+  if (user.accountStatus === "suspended") {
+    next();
+    return;
+  }
+
+  if (user.accountStatus && user.accountStatus !== "active") {
+    next();
+    return;
+  }
+
+  req.user = user;
+  next();
+});
+
 /**
  * Accepts only the short-lived verification token returned by registration.
  * It is never accepted as a normal access token.

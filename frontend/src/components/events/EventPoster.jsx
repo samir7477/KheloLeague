@@ -1,5 +1,6 @@
 import { Trophy } from "lucide-react";
 import { cn } from "@/utils/cn";
+import { resolveMediaUrl } from "@/utils/event-display";
 import { getPosterDateParts } from "@/utils/format-date";
 
 const toneStyles = {
@@ -35,10 +36,37 @@ const dotPatternStyle = {
 };
 
 /**
- * Styled poster placeholder for sample events. Uses CSS artwork so no
- * external image hosting is required during visual development.
+ * Displays an event's uploaded poster image when available. Events without
+ * a poster fall back to a Khelo League themed date artwork.
  */
-export default function EventPoster({ date, tone = "blue", className }) {
+export default function EventPoster({
+  date,
+  tone = "blue",
+  posterUrl,
+  title,
+  className,
+  imageClassName,
+}) {
+  const imageUrl = resolveMediaUrl(posterUrl);
+
+  if (imageUrl) {
+    return (
+      <div className={cn("relative isolate overflow-hidden bg-midnight", className)}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={imageUrl}
+          alt={title ? `${title} event poster` : "Event poster"}
+          className={cn("absolute inset-0 size-full object-cover", imageClassName)}
+          loading="lazy"
+        />
+        <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-midnight/80 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-white backdrop-blur-sm">
+          <Trophy className="size-3.5 text-orange" aria-hidden="true" />
+          Khelo League
+        </span>
+      </div>
+    );
+  }
+
   const styles = toneStyles[tone] ?? toneStyles.blue;
   const { day, monthYear } = getPosterDateParts(date);
 

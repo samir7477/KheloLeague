@@ -4,6 +4,7 @@ import express from "express";
 import { env } from "./config/env.js";
 import { errorHandler, notFound } from "./middleware/error.middleware.js";
 import routes from "./routes/index.js";
+import { UPLOADS_ROOT } from "./services/poster-storage.service.js";
 
 export function createApp() {
   const app = express();
@@ -20,6 +21,19 @@ export function createApp() {
   );
   app.use(express.json({ limit: "100kb" }));
   app.use(cookieParser());
+
+  app.use(
+    "/uploads",
+    express.static(UPLOADS_ROOT, {
+      index: false,
+      dotfiles: "deny",
+      fallthrough: true,
+      setHeaders(res) {
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Cache-Control", "public, max-age=86400");
+      },
+    }),
+  );
 
   app.use("/api", routes);
 

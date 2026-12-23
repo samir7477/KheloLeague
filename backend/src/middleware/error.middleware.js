@@ -45,6 +45,10 @@ export function errorHandler(err, req, res, next) {
     statusCode = 400;
     message = "Invalid JSON request body.";
     errors = null;
+  } else if (err.type === "entity.too.large") {
+    statusCode = 413;
+    message = "Uploaded file is too large. Maximum size is 5 MB.";
+    errors = null;
   }
 
   if (statusCode >= 500) {

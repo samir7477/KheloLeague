@@ -28,3 +28,6 @@ npm-debug.log*
 *.tsbuildinfo
 .turbo/
 .vercel/
+
+# uploaded event posters (runtime files)
+backend/uploads/
