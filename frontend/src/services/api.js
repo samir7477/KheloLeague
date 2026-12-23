@@ -11,11 +11,12 @@ export class ApiError extends Error {
 
 /**
  * Shared fetch wrapper for all frontend API services.
- * Sends the httpOnly auth cookie with every request and normalizes errors.
+ * Sends the httpOnly auth cookie with every request, optionally attaches a
+ * short-lived verification bearer token, and normalizes errors.
  */
 export async function apiRequest(
   path,
-  { body, headers, credentials = "include", ...options } = {},
+  { body, headers, credentials = "include", token, ...options } = {},
 ) {
   const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
 
@@ -28,6 +29,7 @@ export async function apiRequest(
         ...(body !== undefined && !isFormData
           ? { "Content-Type": "application/json" }
           : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...headers,
       },
       body:

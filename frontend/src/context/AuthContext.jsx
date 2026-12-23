@@ -8,6 +8,7 @@ import {
   registerUser,
   updateCurrentUser,
 } from "@/services/auth.service";
+import { saveVerificationSession } from "@/utils/verification-storage";
 
 export const AuthContext = createContext(null);
 
@@ -46,9 +47,8 @@ export default function AuthProvider({ children }) {
 
   const register = async (payload) => {
     const data = await registerUser(payload);
-    setIsLoggingOut(false);
-    setUser(data.user);
-    return data.user;
+    saveVerificationSession(data);
+    return data;
   };
 
   const logout = async () => {

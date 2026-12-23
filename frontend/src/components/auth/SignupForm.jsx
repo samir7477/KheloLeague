@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, Mail, Phone, User, UserPlus } from "lucide-react";
+import { Loader2, Mail, User, UserPlus } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { validateSignupForm } from "@/utils/auth-validation";
 import { getSafeRedirectPath } from "@/utils/safe-redirect";
@@ -16,12 +16,11 @@ import AuthCard from "./AuthCard";
 const EMPTY_VALUES = {
   fullName: "",
   email: "",
-  phone: "",
   password: "",
   confirmPassword: "",
 };
 
-const INPUT_FIELDS = ["fullName", "email", "phone", "password", "confirmPassword"];
+const INPUT_FIELDS = ["fullName", "email", "password", "confirmPassword"];
 
 export default function SignupForm() {
   const { user, isAuthLoading, register } = useAuth();
@@ -30,7 +29,6 @@ export default function SignupForm() {
   const [values, setValues] = useState(EMPTY_VALUES);
   const [fieldErrors, setFieldErrors] = useState({});
   const [formError, setFormError] = useState("");
-  const [successMessage, setSuccessMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
@@ -53,12 +51,23 @@ export default function SignupForm() {
     setFormError("");
   };
 
+  const applyApiErrors = (error) => {
+    if (!error?.errors) return;
+
+    setFieldErrors((current) => {
+      const merged = { ...current };
+      for (const field of INPUT_FIELDS) {
+        if (error.errors[field]) merged[field] = error.errors[field];
+      }
+      return merged;
+    });
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
-    if (isSubmitting || successMessage) return;
+    if (isSubmitting || user) return;
 
     setFormError("");
-    setSuccessMessage("");
 
     const nextErrors = validateSignupForm(values);
     setFieldErrors(nextErrors);
@@ -70,21 +79,12 @@ export default function SignupForm() {
       await register({
         fullName: values.fullName,
         email: values.email,
-        phone: values.phone,
         password: values.password,
         confirmPassword: values.confirmPassword,
       });
-      setSuccessMessage("Account created successfully. Redirecting...");
+      router.push("/verify");
     } catch (error) {
-      if (error?.errors) {
-        setFieldErrors((current) => {
-          const merged = { ...current };
-          for (const field of INPUT_FIELDS) {
-            if (error.errors[field]) merged[field] = error.errors[field];
-          }
-          return merged;
-        });
-      }
+      applyApiErrors(error);
       setFormError(error?.message ?? "Unable to create your account. Please try again.");
       setIsSubmitting(false);
     }
@@ -111,10 +111,13 @@ export default function SignupForm() {
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         {formError ? <FormAlert type="error">{formError}</FormAlert> : null}
-        {successMessage ? <FormAlert type="success">{successMessage}</FormAlert> : null}
-        {!successMessage && user && !isAuthLoading ? (
+        {!isAuthLoading && user ? (
           <FormAlert type="info">You are already logged in. Redirecting...</FormAlert>
         ) : null}
+
+        <p className="text-center text-xs leading-5 text-muted">
+          We&apos;ll email you a 6-digit code to verify your account.
+        </p>
 
         <FormField
           id="signup-full-name"
@@ -134,27 +137,13 @@ export default function SignupForm() {
           id="signup-email"
           name="email"
           type="email"
-          label="Email"
+          label="Email address"
           placeholder="you@example.com"
           icon={Mail}
           value={values.email}
           onChange={handleChange("email")}
           error={fieldErrors.email}
           autoComplete="email"
-          disabled={isBusy}
-        />
-
-        <FormField
-          id="signup-phone"
-          name="phone"
-          type="tel"
-          label="Phone number"
-          placeholder="98765 43210"
-          icon={Phone}
-          value={values.phone}
-          onChange={handleChange("phone")}
-          error={fieldErrors.phone}
-          autoComplete="tel"
           disabled={isBusy}
         />
 
@@ -184,16 +173,12 @@ export default function SignupForm() {
         />
 
         <Button type="submit" size="lg" className="w-full" disabled={isBusy}>
-          {isSubmitting && !successMessage ? (
+          {isSubmitting ? (
             <Loader2 className="size-4 animate-spin" aria-hidden="true" />
           ) : (
             <UserPlus className="size-4" aria-hidden="true" />
           )}
-          {successMessage
-            ? "Account created"
-            : isSubmitting
-              ? "Creating account..."
-              : "Sign Up"}
+          {isSubmitting ? "Creating account..." : "Create account & verify"}
         </Button>
       </form>
     </AuthCard>

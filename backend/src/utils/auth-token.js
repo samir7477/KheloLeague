@@ -2,6 +2,7 @@ import jwt from "jsonwebtoken";
 import { env } from "../config/env.js";
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
+const VERIFICATION_TOKEN_TTL = "30m";
 
 function getCookieOptions() {
   return {
@@ -19,8 +20,34 @@ export function signAuthToken(user) {
   });
 }
 
+export function signVerificationToken(user) {
+  return jwt.sign({ tokenUse: "otp-verification" }, env.jwtSecret, {
+    subject: String(user._id),
+    expiresIn: VERIFICATION_TOKEN_TTL,
+  });
+}
+
 export function verifyAuthToken(token) {
-  return jwt.verify(token, env.jwtSecret);
+  const payload = jwt.verify(token, env.jwtSecret);
+
+  if (
+    typeof payload.sub !== "string" ||
+    (payload.tokenUse !== undefined && payload.tokenUse !== "access")
+  ) {
+    throw new Error("Token is not an access token.");
+  }
+
+  return payload;
+}
+
+export function verifyOtpToken(token) {
+  const payload = jwt.verify(token, env.jwtSecret);
+
+  if (typeof payload.sub !== "string" || payload.tokenUse !== "otp-verification") {
+    throw new Error("Token is not an OTP verification token.");
+  }
+
+  return { id: payload.sub };
 }
 
 export function setAuthCookie(res, token) {
@@ -34,13 +61,19 @@ export function clearAuthCookie(res) {
   res.clearCookie(env.authCookieName, getCookieOptions());
 }
 
-export function getTokenFromRequest(req) {
-  const authorizationHeader = req.headers.authorization;
+export function getBearerToken(req) {
+  const authorization = req.headers.authorization;
+  if (typeof authorization !== "string") return null;
 
-  if (authorizationHeader?.startsWith("Bearer ")) {
-    const bearerToken = authorizationHeader.slice(7).trim();
-    if (bearerToken) return bearerToken;
-  }
+  const parts = authorization.split(" ");
+  if (parts.length !== 2 || parts[0] !== "Bearer" || !parts[1]) return null;
+
+  return parts[1];
+}
+
+export function getTokenFromRequest(req) {
+  const bearerToken = getBearerToken(req);
+  if (bearerToken) return bearerToken;
 
   return req.cookies?.[env.authCookieName] ?? null;
 }

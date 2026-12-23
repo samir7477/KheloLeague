@@ -1,17 +1,30 @@
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const PHONE_PATTERN = /^\+?[0-9]{10,15}$/;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_PATTERN = /^\+[1-9]\d{7,14}$/;
 
 function normalizePhone(value) {
-  return String(value ?? "").replace(/[\s\-()]/g, "");
+  return String(value ?? "")
+    .trim()
+    .replace(/[\s().-]/g, "");
 }
 
-function validateEmail(value, errors) {
+function validateEmailIfPresent(value, errors) {
   const email = String(value ?? "").trim();
 
-  if (!email) {
-    errors.email = "Email is required.";
-  } else if (!EMAIL_PATTERN.test(email)) {
+  if (!email) return;
+
+  if (email.length > 254 || !EMAIL_PATTERN.test(email)) {
     errors.email = "Enter a valid email address.";
+  }
+}
+
+function validatePhoneIfPresent(value, errors) {
+  const rawPhone = String(value ?? "").trim();
+
+  if (!rawPhone) return;
+
+  if (!PHONE_PATTERN.test(normalizePhone(rawPhone))) {
+    errors.phone =
+      "Enter a valid mobile number with country code (for example, +15551234567).";
   }
 }
 
@@ -27,34 +40,18 @@ function validateFullName(value, errors) {
   }
 }
 
-function validatePhone(value, errors) {
-  const phone = normalizePhone(value);
-
-  if (!phone) {
-    errors.phone = "Phone number is required.";
-  } else if (!PHONE_PATTERN.test(phone)) {
-    errors.phone = "Enter a valid phone number with 10 to 15 digits.";
-  }
-}
-
-export function validateLoginForm(values) {
-  const errors = {};
-
-  validateEmail(values.email, errors);
-
-  if (!values.password) {
-    errors.password = "Password is required.";
-  }
-
-  return errors;
-}
-
 export function validateSignupForm(values) {
   const errors = {};
 
   validateFullName(values.fullName, errors);
-  validateEmail(values.email, errors);
-  validatePhone(values.phone, errors);
+
+  const email = String(values.email ?? "").trim();
+
+  if (!email) {
+    errors.email = "Email address is required.";
+  } else {
+    validateEmailIfPresent(email, errors);
+  }
 
   if (!values.password) {
     errors.password = "Password is required.";
@@ -75,11 +72,43 @@ export function validateSignupForm(values) {
   return errors;
 }
 
+export function validateLoginForm(values) {
+  const errors = {};
+  const identifier = String(values.identifier ?? "").trim();
+
+  if (!identifier) {
+    errors.identifier = "Enter your email address or mobile number.";
+  } else {
+    const email = identifier.toLowerCase();
+    const phone = normalizePhone(identifier);
+
+    if (!EMAIL_PATTERN.test(email) && !PHONE_PATTERN.test(phone)) {
+      errors.identifier =
+        "Enter a valid email address or mobile number with country code.";
+    }
+  }
+
+  if (!values.password) {
+    errors.password = "Password is required.";
+  }
+
+  return errors;
+}
+
+export function validateOtpCode(value) {
+  const code = String(value ?? "").trim();
+
+  if (!code) return "Enter the verification code.";
+  if (!/^\d{6}$/.test(code)) return "Enter the 6-digit verification code.";
+
+  return null;
+}
+
 export function validateProfileForm(values) {
   const errors = {};
 
   validateFullName(values.fullName, errors);
-  validatePhone(values.phone, errors);
+  validatePhoneIfPresent(values.phone, errors);
 
   return errors;
 }

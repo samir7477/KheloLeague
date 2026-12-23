@@ -13,15 +13,16 @@ import FormField from "@/components/ui/FormField";
 import PasswordField from "@/components/ui/PasswordField";
 import AuthCard from "./AuthCard";
 
-const INPUT_FIELDS = ["email", "password"];
+const INPUT_FIELDS = ["identifier", "password"];
 
 export default function LoginForm() {
   const { user, isAuthLoading, login } = useAuth();
   const router = useRouter();
 
-  const [values, setValues] = useState({ email: "", password: "" });
+  const [values, setValues] = useState({ identifier: "", password: "" });
   const [fieldErrors, setFieldErrors] = useState({});
   const [formError, setFormError] = useState("");
+  const [verifiedNotice, setVerifiedNotice] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -29,6 +30,15 @@ export default function LoginForm() {
     if (typeof window === "undefined") return "/";
     return getSafeRedirectPath(window.location.search);
   };
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("verified") === "1") {
+      setVerifiedNotice("Your account is verified. Log in to continue.");
+    }
+  }, []);
 
   useEffect(() => {
     if (isAuthLoading || !user) return;
@@ -46,6 +56,7 @@ export default function LoginForm() {
     setValues((current) => ({ ...current, [field]: value }));
     setFieldErrors((current) => ({ ...current, [field]: undefined }));
     setFormError("");
+    setVerifiedNotice("");
   };
 
   const handleSubmit = async (event) => {
@@ -63,7 +74,7 @@ export default function LoginForm() {
 
     try {
       await login({
-        email: values.email.trim().toLowerCase(),
+        identifier: values.identifier.trim(),
         password: values.password,
       });
       setSuccessMessage("Logged in successfully. Redirecting...");
@@ -102,6 +113,7 @@ export default function LoginForm() {
       }
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        {verifiedNotice ? <FormAlert type="success">{verifiedNotice}</FormAlert> : null}
         {formError ? <FormAlert type="error">{formError}</FormAlert> : null}
         {successMessage ? <FormAlert type="success">{successMessage}</FormAlert> : null}
         {!successMessage && user && !isAuthLoading ? (
@@ -109,16 +121,16 @@ export default function LoginForm() {
         ) : null}
 
         <FormField
-          id="login-email"
-          name="email"
-          type="email"
-          label="Email"
-          placeholder="you@example.com"
+          id="login-identifier"
+          name="identifier"
+          type="text"
+          label="Email or mobile number"
+          placeholder="you@example.com or +15551234567"
           icon={Mail}
-          value={values.email}
-          onChange={handleChange("email")}
-          error={fieldErrors.email}
-          autoComplete="email"
+          value={values.identifier}
+          onChange={handleChange("identifier")}
+          error={fieldErrors.identifier}
+          autoComplete="username"
           disabled={isBusy}
         />
 

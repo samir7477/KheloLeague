@@ -1,11 +1,16 @@
 import User from "../models/User.js";
 import ApiError from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
-import { getTokenFromRequest, verifyAuthToken } from "../utils/auth-token.js";
+import {
+  getBearerToken,
+  getTokenFromRequest,
+  verifyAuthToken,
+  verifyOtpToken,
+} from "../utils/auth-token.js";
 
 /**
- * Verifies the JWT from the httpOnly cookie (or Bearer header) and loads
- * the current user onto req.user.
+ * Verifies the access JWT from the httpOnly cookie (or Bearer header) and
+ * loads the current user onto req.user.
  */
 export const protect = asyncHandler(async (req, res, next) => {
   const token = getTokenFromRequest(req);
@@ -26,7 +31,35 @@ export const protect = asyncHandler(async (req, res, next) => {
     throw new ApiError(401, "Your account no longer exists. Please log in again.");
   }
 
+  if (user.accountStatus === "suspended") {
+    throw new ApiError(403, "This account is suspended. Contact support for help.");
+  }
+
+  if (user.accountStatus && user.accountStatus !== "active") {
+    throw new ApiError(403, "Verify your email address before continuing.");
+  }
+
   req.user = user;
+  next();
+});
+
+/**
+ * Accepts only the short-lived verification token returned by registration.
+ * It is never accepted as a normal access token.
+ */
+export const requireOtpVerification = asyncHandler(async (req, res, next) => {
+  const token = getBearerToken(req);
+
+  if (!token) {
+    throw new ApiError(401, "Continue from your registration verification page.");
+  }
+
+  try {
+    req.user = verifyOtpToken(token);
+  } catch {
+    throw new ApiError(401, "Your verification session expired. Please register again.");
+  }
+
   next();
 });
 

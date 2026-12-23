@@ -8,6 +8,10 @@ import routes from "./routes/index.js";
 export function createApp() {
   const app = express();
 
+  if (env.trustProxy !== false) {
+    app.set("trust proxy", env.trustProxy);
+  }
+
   app.use(
     cors({
       origin: env.corsOrigin,

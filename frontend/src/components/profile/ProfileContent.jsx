@@ -59,6 +59,12 @@ export default function ProfileContent() {
   if (!user) return null;
 
   const roleLabel = user.role === "Admin" ? "Admin" : "User";
+  const verifiedLabel =
+    user.emailVerified || user.verifiedVia === "Email"
+      ? "Email verified"
+      : user.accountStatus === "active"
+        ? "Account active"
+        : "Not verified";
 
   const handleChange = (field) => (event) => {
     const { value } = event.target;
@@ -148,7 +154,9 @@ export default function ProfileContent() {
                 <dt className="text-xs font-semibold uppercase tracking-wider text-muted">
                   Email
                 </dt>
-                <dd className="mt-0.5 break-words text-midnight">{user.email}</dd>
+                <dd className="mt-0.5 break-words text-midnight">
+                  {user.email || <span className="text-muted">Not provided</span>}
+                </dd>
               </div>
             </div>
 
@@ -158,7 +166,19 @@ export default function ProfileContent() {
                 <dt className="text-xs font-semibold uppercase tracking-wider text-muted">
                   Phone number
                 </dt>
-                <dd className="mt-0.5 text-midnight">{user.phone}</dd>
+                <dd className="mt-0.5 text-midnight">
+                  {user.phone || <span className="text-muted">Not provided</span>}
+                </dd>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-3">
+              <ShieldCheck className="mt-0.5 size-4 shrink-0 text-blue" aria-hidden="true" />
+              <div>
+                <dt className="text-xs font-semibold uppercase tracking-wider text-muted">
+                  Verification
+                </dt>
+                <dd className="mt-0.5 text-midnight">{verifiedLabel}</dd>
               </div>
             </div>
 
@@ -183,7 +203,7 @@ export default function ProfileContent() {
         <Card padding="lg">
           <h2 className="text-lg font-semibold text-midnight">Edit profile</h2>
           <p className="mt-1 text-sm leading-6 text-muted">
-            Update your name and phone number. Your email address is used for login and
+            Update your name and optional phone number. Your email address
             cannot be changed here.
           </p>
 
@@ -208,7 +228,7 @@ export default function ProfileContent() {
               id="profile-phone"
               name="phone"
               type="tel"
-              label="Phone number"
+              label="Phone number (optional)"
               icon={Phone}
               value={values.phone}
               onChange={handleChange("phone")}
@@ -223,7 +243,8 @@ export default function ProfileContent() {
               type="email"
               label="Email"
               icon={Mail}
-              value={user.email}
+              value={user.email ?? ""}
+              placeholder="Not provided"
               readOnly
               disabled
               hint="Email cannot be changed right now."

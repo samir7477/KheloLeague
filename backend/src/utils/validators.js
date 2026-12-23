@@ -1,39 +1,16 @@
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const PHONE_PATTERN = /^\+?[0-9]{10,15}$/;
+import { isValidEmail, normalizeEmail, normalizePhone } from "./otp-security.js";
 
 export function normalizeFullName(value) {
   return String(value ?? "")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
     .trim()
     .replace(/\s+/g, " ");
-}
-
-export function normalizeEmail(value) {
-  return String(value ?? "").trim().toLowerCase();
-}
-
-export function normalizePhone(value) {
-  return String(value ?? "").replace(/[\s\-()]/g, "");
 }
 
 function validateFullName(value) {
   if (!value) return "Full name is required.";
   if (value.length < 2) return "Full name must be at least 2 characters.";
   if (value.length > 80) return "Full name must be 80 characters or fewer.";
-  return null;
-}
-
-function validateEmail(value) {
-  if (!value) return "Email is required.";
-  if (value.length > 254) return "Email is too long.";
-  if (!EMAIL_PATTERN.test(value)) return "Enter a valid email address.";
-  return null;
-}
-
-function validatePhone(value) {
-  if (!value) return "Phone number is required.";
-  if (!PHONE_PATTERN.test(value)) {
-    return "Enter a valid phone number with 10 to 15 digits.";
-  }
   return null;
 }
 
@@ -48,10 +25,12 @@ function validatePassword(value) {
 }
 
 export function validateRegistrationInput(body = {}) {
+  const rawEmail = typeof body.email === "string" ? body.email.trim() : "";
+  const email = normalizeEmail(rawEmail);
+
   const values = {
     fullName: normalizeFullName(body.fullName),
-    email: normalizeEmail(body.email),
-    phone: normalizePhone(body.phone),
+    email,
     password: typeof body.password === "string" ? body.password : "",
     confirmPassword: typeof body.confirmPassword === "string" ? body.confirmPassword : "",
   };
@@ -61,11 +40,11 @@ export function validateRegistrationInput(body = {}) {
   const fullNameError = validateFullName(values.fullName);
   if (fullNameError) errors.fullName = fullNameError;
 
-  const emailError = validateEmail(values.email);
-  if (emailError) errors.email = emailError;
-
-  const phoneError = validatePhone(values.phone);
-  if (phoneError) errors.phone = phoneError;
+  if (!rawEmail) {
+    errors.email = "Email address is required.";
+  } else if (!isValidEmail(email)) {
+    errors.email = "Enter a valid email address.";
+  }
 
   const passwordError = validatePassword(values.password);
   if (passwordError) errors.password = passwordError;
@@ -80,15 +59,32 @@ export function validateRegistrationInput(body = {}) {
 }
 
 export function validateLoginInput(body = {}) {
+  const rawIdentifier =
+    typeof body.identifier === "string"
+      ? body.identifier.trim()
+      : typeof body.email === "string"
+        ? body.email.trim()
+        : "";
+  const email = normalizeEmail(rawIdentifier);
+  const phone = normalizePhone(rawIdentifier);
+  const isEmail = isValidEmail(email);
+
   const values = {
-    email: normalizeEmail(body.email),
+    identifier: rawIdentifier,
+    email,
+    phone,
+    isEmail,
     password: typeof body.password === "string" ? body.password : "",
   };
 
   const errors = {};
 
-  const emailError = validateEmail(values.email);
-  if (emailError) errors.email = emailError;
+  if (!rawIdentifier) {
+    errors.identifier = "Enter your email address or mobile number.";
+  } else if (!isEmail && !phone) {
+    errors.identifier =
+      "Enter a valid email address or mobile number with country code.";
+  }
 
   if (!values.password) errors.password = "Password is required.";
 
@@ -96,9 +92,10 @@ export function validateLoginInput(body = {}) {
 }
 
 export function validateProfileInput(body = {}) {
+  const rawPhone = typeof body.phone === "string" ? body.phone.trim() : "";
   const values = {
     fullName: normalizeFullName(body.fullName),
-    phone: normalizePhone(body.phone),
+    phone: rawPhone ? normalizePhone(rawPhone) : "",
   };
 
   const errors = {};
@@ -106,8 +103,10 @@ export function validateProfileInput(body = {}) {
   const fullNameError = validateFullName(values.fullName);
   if (fullNameError) errors.fullName = fullNameError;
 
-  const phoneError = validatePhone(values.phone);
-  if (phoneError) errors.phone = phoneError;
+  if (rawPhone && !values.phone) {
+    errors.phone =
+      "Enter a valid mobile number with country code (for example, +15551234567).";
+  }
 
   return { values, errors };
 }

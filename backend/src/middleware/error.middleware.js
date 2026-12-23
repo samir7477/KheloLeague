@@ -48,10 +48,16 @@ export function errorHandler(err, req, res, next) {
   }
 
   if (statusCode >= 500) {
-    console.error(err);
-    statusCode = 500;
-    message = "Internal server error.";
-    errors = null;
+    // Intentionally thrown 5xx ApiErrors carry safe, user-facing messages
+    // (for example OTP delivery not configured or unavailable).
+    if (err.name !== "ApiError") {
+      console.error(err);
+      statusCode = 500;
+      message = "Internal server error.";
+      errors = null;
+    } else {
+      console.error(`API error ${statusCode}: ${message}`);
+    }
   }
 
   const payload = { success: false, message };
