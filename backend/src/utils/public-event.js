@@ -1,3 +1,5 @@
+import { getEventLifecycleStatus } from "./event-status.js";
+
 export function toPublicEvent(event) {
   const source =
     event && typeof event.toObject === "function" ? event.toObject() : event ?? {};
@@ -24,6 +26,7 @@ export function toPublicEvent(event) {
     organiserName: source.organiserName,
     contactNumber: source.contactNumber,
     approvalStatus: source.approvalStatus,
+    lifecycleStatus: getEventLifecycleStatus(source.eventDate),
     createdAt: source.createdAt ?? null,
     updatedAt: source.updatedAt ?? null,
   };

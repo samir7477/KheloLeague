@@ -20,7 +20,11 @@ export default function AppShell({ children }) {
       >
         Skip to content
       </a>
-      <SiteHeader isAuthenticated={Boolean(user)} isAuthLoading={isAuthLoading} />
+      <SiteHeader
+        isAuthenticated={Boolean(user)}
+        isAuthLoading={isAuthLoading}
+        isAdmin={user?.role === "Admin"}
+      />
       <main id="main-content" className="flex-1">
         {children}
       </main>

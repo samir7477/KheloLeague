@@ -59,3 +59,10 @@ export function uploadEventPoster(file) {
     headers: { "Content-Type": file.type || "application/octet-stream" },
   });
 }
+
+export function reportEvent(eventId, payload) {
+  return apiRequest(`/events/${encodeURIComponent(eventId)}/report`, {
+    method: "POST",
+    body: payload,
+  });
+}

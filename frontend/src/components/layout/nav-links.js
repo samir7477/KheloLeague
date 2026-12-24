@@ -13,8 +13,14 @@ export const authenticatedNavLinks = [
   { label: "Profile", href: "/profile" },
 ];
 
-export function getNavLinks(isAuthenticated) {
-  return isAuthenticated ? authenticatedNavLinks : guestNavLinks;
+export const adminNavLinks = [
+  ...authenticatedNavLinks,
+  { label: "Admin", href: "/admin" },
+];
+
+export function getNavLinks(isAuthenticated, isAdmin = false) {
+  if (!isAuthenticated) return guestNavLinks;
+  return isAdmin ? adminNavLinks : authenticatedNavLinks;
 }
 
 export const footerLinks = [

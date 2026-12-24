@@ -21,6 +21,7 @@ export default function EventCard({ event, actions, showStatus = true }) {
     posterUrl,
     entryFee,
     approvalStatus,
+    lifecycleStatus,
   } = event;
   const timeLabel = formatTimeLabel(startTime);
   const feeLabel = formatEntryFee(entryFee);
@@ -46,7 +47,12 @@ export default function EventCard({ event, actions, showStatus = true }) {
       <div className="flex flex-1 flex-col p-5">
         <div className="flex items-start justify-between gap-3">
           <h3 className="text-base font-semibold leading-snug text-midnight">{title}</h3>
-          {showStatus ? <StatusBadge status={approvalStatus} /> : null}
+          {showStatus ? (
+            <div className="flex shrink-0 flex-col items-end gap-1.5">
+              <StatusBadge status={approvalStatus} />
+              {lifecycleStatus ? <StatusBadge status={lifecycleStatus} /> : null}
+            </div>
+          ) : null}
         </div>
 
         <dl className="mt-4 space-y-2.5 text-sm text-muted">

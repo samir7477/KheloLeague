@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { env } from "./env.js";
 import Event from "../models/Event.js";
+import Report from "../models/Report.js";
 
 /**
  * Email is required for new registrations and phone is optional. Partial
@@ -44,6 +45,7 @@ export async function connectDB() {
   await ensureOptionalContactIndex("phone");
   await mongoose.connection.collection("users").createIndex({ accountStatus: 1 });
   await Event.createIndexes();
+  await Report.createIndexes();
   console.log(`MongoDB connected: ${mongoose.connection.name}`);
 }
 

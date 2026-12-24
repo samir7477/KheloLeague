@@ -5,6 +5,7 @@ import {
   getEvent,
   listApprovedEvents,
   listCurrentUserEvents,
+  reportEvent,
   updateEvent,
   uploadPoster,
 } from "../controllers/event.controller.js";
@@ -26,6 +27,7 @@ router.post(
 );
 router.post("/", protect, createEvent);
 router.get("/:id", optionalAuth, getEvent);
+router.post("/:id/report", protect, reportEvent);
 router.patch("/:id", protect, updateEvent);
 router.put("/:id", protect, updateEvent);
 router.delete("/:id", protect, deleteEvent);

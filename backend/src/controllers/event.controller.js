@@ -1,4 +1,5 @@
 import { saveEventPoster } from "../services/poster-storage.service.js";
+import { reportEvent as reportEventService } from "../services/report.service.js";
 import {
   createEvent as createEventService,
   deleteEvent as deleteEventService,
@@ -82,5 +83,19 @@ export const deleteEvent = asyncHandler(async (req, res) => {
   res.status(200).json({
     success: true,
     message: "Event deleted successfully.",
+  });
+});
+
+export const reportEvent = asyncHandler(async (req, res) => {
+  const report = await reportEventService(
+    req.params.id,
+    currentUserId(req),
+    req.body,
+  );
+
+  res.status(201).json({
+    success: true,
+    message: "Report submitted. Our team will review it.",
+    report,
   });
 });

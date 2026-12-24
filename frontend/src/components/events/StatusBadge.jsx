@@ -16,6 +16,21 @@ const statusStyles = {
     badge: "bg-danger-tint text-danger",
     dot: "bg-danger",
   },
+  upcoming: {
+    label: "Upcoming",
+    badge: "bg-blue-tint text-blue-hover",
+    dot: "bg-blue",
+  },
+  event_day: {
+    label: "Event Day",
+    badge: "bg-orange-tint text-midnight",
+    dot: "bg-orange",
+  },
+  ended: {
+    label: "Ended",
+    badge: "bg-light text-muted",
+    dot: "bg-muted",
+  },
 };
 
 const fallbackStyles = statusStyles.pending;

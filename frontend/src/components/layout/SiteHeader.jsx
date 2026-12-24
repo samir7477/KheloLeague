@@ -14,9 +14,13 @@ import { getNavLinks } from "./nav-links";
 const navLinkStyles =
   "rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue focus-visible:ring-offset-2";
 
-export default function SiteHeader({ isAuthenticated = false, isAuthLoading = false }) {
+export default function SiteHeader({
+  isAuthenticated = false,
+  isAuthLoading = false,
+  isAdmin = false,
+}) {
   const pathname = usePathname();
-  const links = getNavLinks(isAuthenticated);
+  const links = getNavLinks(isAuthenticated, isAdmin);
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/80 bg-surface/85 backdrop-blur-md">

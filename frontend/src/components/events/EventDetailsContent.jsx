@@ -7,6 +7,7 @@ import {
   Clock,
   Edit3,
   ExternalLink,
+  Flag,
   IndianRupee,
   Loader2,
   MapPin,
@@ -21,9 +22,11 @@ import StatusBadge from "@/components/events/StatusBadge";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import FormAlert from "@/components/ui/FormAlert";
+import FormField from "@/components/ui/FormField";
 import Section from "@/components/ui/Section";
+import TextAreaField from "@/components/ui/TextAreaField";
 import { useAuth } from "@/hooks/useAuth";
-import { getEventById } from "@/services/events.service";
+import { getEventById, reportEvent } from "@/services/events.service";
 import {
   formatEntryFee,
   formatSubmittedDate,
@@ -52,6 +55,12 @@ export default function EventDetailsContent({ eventId }) {
   const [event, setEvent] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [isReportOpen, setIsReportOpen] = useState(false);
+  const [reportValues, setReportValues] = useState({ reason: "", details: "" });
+  const [reportErrors, setReportErrors] = useState({});
+  const [reportError, setReportError] = useState("");
+  const [reportSuccess, setReportSuccess] = useState("");
+  const [isReporting, setIsReporting] = useState(false);
 
   const loadEvent = useCallback(async () => {
     setIsLoading(true);
@@ -71,6 +80,48 @@ export default function EventDetailsContent({ eventId }) {
   useEffect(() => {
     loadEvent();
   }, [loadEvent]);
+
+  const handleReportChange = (field) => (changeEvent) => {
+    const { value } = changeEvent.target;
+    setReportValues((current) => ({ ...current, [field]: value }));
+    setReportErrors((current) => ({ ...current, [field]: undefined }));
+    setReportError("");
+  };
+
+  const handleReportSubmit = async (submitEvent) => {
+    submitEvent.preventDefault();
+    if (isReporting || !event?.id) return;
+
+    const reason = reportValues.reason.trim();
+    const details = reportValues.details.trim();
+    const nextErrors = {};
+
+    if (!reason) nextErrors.reason = "Report reason is required.";
+    else if (reason.length < 3) nextErrors.reason = "Report reason must be at least 3 characters.";
+    else if (reason.length > 200) nextErrors.reason = "Report reason must be 200 characters or fewer.";
+    if (details.length > 1000) nextErrors.details = "Report details must be 1000 characters or fewer.";
+
+    setReportErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
+    setReportError("");
+    setIsReporting(true);
+
+    try {
+      await reportEvent(event.id, { reason, details });
+      setReportSuccess("Report submitted. Our team will review it.");
+      setIsReportOpen(false);
+      setReportValues({ reason: "", details: "" });
+      setReportErrors({});
+    } catch (submitError) {
+      if (submitError?.errors) {
+        setReportErrors((current) => ({ ...current, ...submitError.errors }));
+      }
+      setReportError(submitError?.message ?? "Unable to submit report. Please try again.");
+    } finally {
+      setIsReporting(false);
+    }
+  };
 
   if (isLoading) {
     return (
@@ -170,6 +221,7 @@ export default function EventDetailsContent({ eventId }) {
         <div>
           <div className="flex flex-wrap items-center gap-3">
             <StatusBadge status={event.approvalStatus} />
+            {event.lifecycleStatus ? <StatusBadge status={event.lifecycleStatus} /> : null}
             {submittedLabel ? (
               <span className="text-xs font-medium text-muted">
                 Submitted {submittedLabel}
@@ -309,6 +361,107 @@ export default function EventDetailsContent({ eventId }) {
           </div>
         </Card>
       </div>
+
+      {user && !isOwner ? (
+        <Card
+          padding="lg"
+          as="section"
+          className="mt-8"
+          aria-labelledby="report-event-heading"
+        >
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex items-start gap-3">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-danger-tint text-danger">
+                <Flag className="size-5" aria-hidden="true" />
+              </span>
+              <div>
+                <h2 id="report-event-heading" className="text-lg font-semibold text-midnight">
+                  Report this event
+                </h2>
+                <p className="mt-1 text-sm leading-6 text-muted">
+                  Let our admins know if this listing is inaccurate, duplicate, or inappropriate.
+                </p>
+              </div>
+            </div>
+            {!reportSuccess && !isReportOpen ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setReportError("");
+                  setIsReportOpen(true);
+                }}
+              >
+                <Flag className="size-4" aria-hidden="true" />
+                Report Event
+              </Button>
+            ) : null}
+          </div>
+
+          {reportSuccess ? (
+            <FormAlert type="success" className="mt-4">
+              {reportSuccess}
+            </FormAlert>
+          ) : null}
+
+          {isReportOpen ? (
+            <form onSubmit={handleReportSubmit} noValidate className="mt-5 space-y-4 border-t border-border pt-5">
+              {reportError ? <FormAlert type="error">{reportError}</FormAlert> : null}
+
+              <FormField
+                id="report-reason"
+                name="reason"
+                type="text"
+                label="Reason for reporting"
+                placeholder="For example: Duplicate listing or wrong venue"
+                value={reportValues.reason}
+                onChange={handleReportChange("reason")}
+                error={reportErrors.reason}
+                maxLength={200}
+                disabled={isReporting}
+              />
+
+              <TextAreaField
+                id="report-details"
+                name="details"
+                label="Additional details (optional)"
+                placeholder="Share any details that will help our team review this report."
+                value={reportValues.details}
+                onChange={handleReportChange("details")}
+                error={reportErrors.details}
+                maxLength={1000}
+                rows={4}
+                disabled={isReporting}
+              />
+
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" size="sm" disabled={isReporting}>
+                  {isReporting ? (
+                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Flag className="size-4" aria-hidden="true" />
+                  )}
+                  {isReporting ? "Submitting..." : "Submit Report"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setIsReportOpen(false);
+                    setReportErrors({});
+                    setReportError("");
+                  }}
+                  disabled={isReporting}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          ) : null}
+        </Card>
+      ) : null}
     </Section>
   );
 }

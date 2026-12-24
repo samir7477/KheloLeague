@@ -72,8 +72,24 @@ Event API notes:
 - `GET /api/events/my-events` (authenticated; `/api/events/mine` is an alias) returns all events owned by the current user, including pending and rejected ones. Optional `approvalStatus` filter accepts `pending`, `approved`, or `rejected`.
 - `PATCH /api/events/:id` and `PUT /api/events/:id` (authenticated owner) update editable event fields. `DELETE /api/events/:id` (authenticated owner) removes the event. Non-owners receive `403`.
 - Event fields are `title`, `description`, `eventDate`, `startTime` (`HH:mm`, 24-hour), `venueName`, `villageTownCity`, `district`, `state`, `posterUrl`, `mapLocation`, `entryFee`, `organiserName`, and `contactNumber`. Event data never includes `eventType`, `category`, `endTime`, or `registrationLink`.
-- Frontend event pages: `/` lists approved events from the API with search; `/events/[id]` shows complete event, venue, organiser, and contact details; `/events/new` (protected) posts an event with optional poster upload and displays a pending-approval success message; `/dashboard` (protected) lists the current user's events; `/events/[id]/edit` (protected owner) edits an event; owners can delete events from the dashboard or details page.
+- Event responses include a derived `lifecycleStatus`: `upcoming` (event date is after today), `event_day` (event date is today), or `ended` (event date is before today), evaluated by UTC calendar day. `approvalStatus` (`pending`, `approved`, `rejected`) is independent of `lifecycleStatus`.
+- Frontend event pages: `/` lists approved events from the API with search; `/events/[id]` shows complete event, venue, organiser, and contact details plus a Report Event form for signed-in non-owners; `/events/new` (protected) posts an event with optional poster upload and displays a pending-approval success message; `/dashboard` (protected) is the user dashboard with approval/timeline overviews, status filters, My Posted Events with posters and Edit/Delete actions; `/profile` (protected) edits profile settings inside the dashboard shell; `/events/[id]/edit` (protected owner) edits an event; owners can delete events from the dashboard or details page.
 - Event indexes cover approval + date, approval + state + district, owner + creation time, and a text index for search. The event collection indexes are created on backend startup after the MongoDB connection is established.
+
+Reporting, admin, and moderation notes:
+
+- `POST /api/events/:id/report` (authenticated) submits a report with required `reason` (3-200 characters) and optional `details` (up to 1000 characters). Non-owners can report only approved events; owners may also report their own event. Duplicate open reports from the same user return `409`. Reports start with `status: "open"` and are stored in the `reports` collection with indexes created on backend startup.
+- Admin API routes live under `/api/admin` and are protected by `protect` + `authorize("Admin")`, so anonymous requests receive `401` and non-admin users receive `403`:
+  - `GET /api/admin/stats` returns event, user, and report counts.
+  - `GET /api/admin/events` lists all submitted events; optional `approvalStatus` and `search` filters.
+  - `PATCH /api/admin/events/:id/approval` approves or rejects an event (`approved` or `rejected` only).
+  - `DELETE /api/admin/events/:id` permanently deletes an event and marks its open reports as `reviewed` by the acting admin.
+  - `GET /api/admin/users` lists users with optional `role`, `accountStatus`, and `search` filters; password hashes are never returned.
+  - `PATCH /api/admin/users/:id` updates `role` (`User`/`Admin`) and/or `accountStatus` (`active`/`suspended`). Admins cannot change their own role or suspend themselves (`403`), and cannot activate an unverified account (`409`). Pending accounts awaiting email verification are not shown with an activation action in the UI.
+  - `GET /api/admin/reports` lists reports with optional `status` (`open`/`reviewed`/`dismissed`) and joins safe event/reporter/reviewer details.
+  - `PATCH /api/admin/reports/:id` updates a report to `reviewed` or `dismissed` and records `reviewedBy` and `reviewedAt`.
+- Frontend dashboard and admin routes: `/dashboard` (user dashboard), `/profile`, `/events/new`, and `/admin` pages for Dashboard overview (`/admin`), All Submitted Events (`/admin/events`), Pending Approval (`/admin/events/pending`), Approved Events (`/admin/events/approved`), Rejected Events (`/admin/events/rejected`), Manage Users (`/admin/users`), and Reported Events (`/admin/reports`). `/admin` and `/admin/:path*` are protected by `frontend/src/proxy.js` for authentication and by a client-side `AdminRoute` guard plus backend role checks. The header exposes an Admin link only to admins.
+- Security is enforced on the backend, not only in the UI: regular users can edit or delete only their own events, all admin endpoints require the Admin role, and non-admin browser navigation to `/admin` redirects to `/dashboard`.
 
 ## Scripts
 
