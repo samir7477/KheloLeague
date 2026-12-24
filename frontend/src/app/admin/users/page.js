@@ -1,3 +1,4 @@
+import AdminRoute from "@/components/admin/AdminRoute";
 import AdminUsersContent from "@/components/admin/AdminUsersContent";
 
 export const metadata = {
@@ -6,5 +7,9 @@ export const metadata = {
 };
 
 export default function AdminUsersPage() {
-  return <AdminUsersContent />;
+  return (
+    <AdminRoute>
+      <AdminUsersContent />
+    </AdminRoute>
+  );
 }

@@ -1,4 +1,5 @@
 import AdminReportsContent from "@/components/admin/AdminReportsContent";
+import AdminRoute from "@/components/admin/AdminRoute";
 
 export const metadata = {
   title: "Reported Events",
@@ -6,5 +7,9 @@ export const metadata = {
 };
 
 export default function AdminReportsPage() {
-  return <AdminReportsContent />;
+  return (
+    <AdminRoute>
+      <AdminReportsContent />
+    </AdminRoute>
+  );
 }

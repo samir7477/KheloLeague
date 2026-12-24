@@ -1,4 +1,5 @@
 import AdminDashboardContent from "@/components/admin/AdminDashboardContent";
+import AdminRoute from "@/components/admin/AdminRoute";
 
 export const metadata = {
   title: "Admin Dashboard",
@@ -6,5 +7,9 @@ export const metadata = {
 };
 
 export default function AdminDashboardPage() {
-  return <AdminDashboardContent />;
+  return (
+    <AdminRoute>
+      <AdminDashboardContent />
+    </AdminRoute>
+  );
 }

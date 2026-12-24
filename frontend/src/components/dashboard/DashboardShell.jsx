@@ -130,12 +130,19 @@ export default function DashboardShell({
   const currentKey = clickedKey ?? activeKey ?? autoKey;
   const links = isAdminShell ? ADMIN_NAV : USER_NAV;
   const isAdminUser = user?.role === "Admin";
+  const showSidebar = !isAdminShell || isAdminUser;
 
   return (
     <div className="min-h-[60vh]">
       <Container className="py-8 sm:py-10">
-        <div className="grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
-          <aside className="lg:sticky lg:top-24 lg:self-start">
+        <div
+          className={cn(
+            "grid gap-6",
+            showSidebar && "lg:grid-cols-[260px_minmax(0,1fr)]",
+          )}
+        >
+          {showSidebar ? (
+            <aside className="lg:sticky lg:top-24 lg:self-start">
             <Card padding="sm" className="overflow-hidden">
               <div className="flex items-center gap-3 px-1 pb-4 pt-1">
                 <span
@@ -210,8 +217,9 @@ export default function DashboardShell({
                 ) : null}
                 <LogoutButton variant="outline" size="sm" className="w-full" />
               </div>
-            </Card>
-          </aside>
+              </Card>
+            </aside>
+          ) : null}
 
           <div className="min-w-0">{children}</div>
         </div>

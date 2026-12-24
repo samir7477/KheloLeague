@@ -7,8 +7,11 @@ import Card from "@/components/ui/Card";
 import { useAuth } from "@/hooks/useAuth";
 
 /**
- * Client-side role gate for admin pages. The backend admin APIs enforce the
- * Admin role independently; this guard keeps non-admin users out of admin UI.
+ * Client-side access gate for admin pages. Admin routes live outside the
+ * (protected) route group so their layout remains renderable during instant
+ * navigation validation; this guard handles both unauthenticated and
+ * non-admin redirects. The backend admin APIs enforce the Admin role
+ * independently.
  */
 export default function AdminRoute({ children }) {
   const { user, isAuthLoading, isLoggingOut } = useAuth();
@@ -16,7 +19,15 @@ export default function AdminRoute({ children }) {
   const isAdmin = user?.role === "Admin";
 
   useEffect(() => {
-    if (!isAuthLoading && !isLoggingOut && user && !isAdmin) {
+    if (isAuthLoading || isLoggingOut) return;
+
+    if (!user) {
+      const currentPath = `${window.location.pathname}${window.location.search}`;
+      router.replace(`/login?next=${encodeURIComponent(currentPath)}`);
+      return;
+    }
+
+    if (!isAdmin) {
       router.replace("/dashboard");
     }
   }, [isAdmin, isAuthLoading, isLoggingOut, router, user]);
