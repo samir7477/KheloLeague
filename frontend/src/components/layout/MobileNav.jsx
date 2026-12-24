@@ -3,15 +3,43 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogIn, Menu, UserPlus, X } from "lucide-react";
+import {
+  CalendarPlus,
+  ChevronDown,
+  LayoutDashboard,
+  LogIn,
+  Menu,
+  Settings,
+  UserPlus,
+  UserRound,
+  X,
+} from "lucide-react";
 import Button from "@/components/ui/Button";
 import Container from "@/components/ui/Container";
 import { cn } from "@/utils/cn";
 import LogoutButton from "@/components/auth/LogoutButton";
+import { getProfileMenuLinks } from "./nav-links";
 
-export default function MobileNav({ links, isAuthenticated, isAuthLoading }) {
+const menuIcons = {
+  dashboard: LayoutDashboard,
+  "post-event": CalendarPlus,
+  "profile-settings": Settings,
+};
+
+function isLinkActive(href, pathname) {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+export default function MobileNav({
+  links,
+  user = null,
+  isAuthenticated,
+  isAuthLoading,
+}) {
   const [open, setOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const pathname = usePathname();
+  const profileLinks = getProfileMenuLinks(isAuthenticated);
 
   useEffect(() => {
     if (!open) return;
@@ -34,13 +62,23 @@ export default function MobileNav({ links, isAuthenticated, isAuthLoading }) {
     };
   }, [open]);
 
-  const close = () => setOpen(false);
+  useEffect(() => {
+    setProfileOpen(false);
+  }, [pathname]);
+
+  const close = () => {
+    setOpen(false);
+    setProfileOpen(false);
+  };
 
   return (
     <div className="lg:hidden">
       <button
         type="button"
-        onClick={() => setOpen((isOpen) => !isOpen)}
+        onClick={() => {
+          setOpen((isOpen) => !isOpen);
+          setProfileOpen(false);
+        }}
         aria-expanded={open}
         aria-controls="mobile-navigation"
         aria-label={open ? "Close navigation menu" : "Open navigation menu"}
@@ -81,16 +119,88 @@ export default function MobileNav({ links, isAuthenticated, isAuthLoading }) {
               );
             })}
 
-            <div className="mt-3 flex flex-col gap-2 border-t border-border pt-4">
+            <div className="mt-3 border-t border-border pt-4">
               {isAuthLoading ? (
                 <span
-                  className="h-11 w-full animate-pulse rounded-xl bg-light"
+                  className="block h-11 w-full animate-pulse rounded-xl bg-light"
                   aria-hidden="true"
                 />
               ) : isAuthenticated ? (
-                <LogoutButton onLoggedOut={close} className="w-full" />
-              ) : (
                 <>
+                  <button
+                    type="button"
+                    onClick={() => setProfileOpen((isOpen) => !isOpen)}
+                    aria-expanded={profileOpen}
+                    aria-controls="mobile-profile-navigation"
+                    className={cn(
+                      "flex w-full items-center justify-between rounded-xl px-4 py-3 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue",
+                      profileOpen
+                        ? "bg-light text-midnight"
+                        : "text-midnight hover:bg-light",
+                    )}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <UserRound className="size-4" aria-hidden="true" />
+                      Profile
+                    </span>
+                    <ChevronDown
+                      className={cn(
+                        "size-4 transition-transform duration-200",
+                        profileOpen && "rotate-180",
+                      )}
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  {profileOpen ? (
+                    <div
+                      id="mobile-profile-navigation"
+                      className="mt-1 space-y-0.5 pl-2"
+                    >
+                      {profileLinks.map((item) => {
+                        const Icon = menuIcons[item.key] ?? UserRound;
+                        const isActive = isLinkActive(item.href, pathname);
+
+                        return (
+                          <Link
+                            key={item.key}
+                            href={item.href}
+                            onClick={close}
+                            aria-current={isActive ? "page" : undefined}
+                            className={cn(
+                              "flex items-center gap-2.5 rounded-xl px-4 py-3 text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue",
+                              isActive
+                                ? "bg-light text-midnight"
+                                : "text-midnight hover:bg-light",
+                            )}
+                          >
+                            <Icon
+                              className="size-4 shrink-0 text-blue"
+                              aria-hidden="true"
+                            />
+                            {item.label}
+                          </Link>
+                        );
+                      })}
+
+                      {user?.fullName ? (
+                        <p className="px-4 pb-1 pt-2 text-xs font-medium text-muted">
+                          Signed in as {user.fullName}
+                        </p>
+                      ) : null}
+
+                      <div className="px-2 pt-2">
+                        <LogoutButton
+                          variant="outline"
+                          onLoggedOut={close}
+                          className="w-full"
+                        />
+                      </div>
+                    </div>
+                  ) : null}
+                </>
+              ) : (
+                <div className="flex flex-col gap-2">
                   <Button
                     href="/login"
                     variant="outline"
@@ -104,7 +214,7 @@ export default function MobileNav({ links, isAuthenticated, isAuthLoading }) {
                     <UserPlus className="size-4" aria-hidden="true" />
                     Sign Up
                   </Button>
-                </>
+                </div>
               )}
             </div>
           </Container>

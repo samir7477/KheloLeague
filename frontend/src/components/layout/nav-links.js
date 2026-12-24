@@ -6,21 +6,26 @@ const primaryLinks = [
 
 export const guestNavLinks = primaryLinks;
 
-export const authenticatedNavLinks = [
-  ...primaryLinks,
-  { label: "Post Event", href: "/events/new" },
-  { label: "My Dashboard", href: "/dashboard" },
-  { label: "Profile", href: "/profile" },
-];
+export const authenticatedNavLinks = [...primaryLinks];
 
 export const adminNavLinks = [
-  ...authenticatedNavLinks,
+  ...primaryLinks,
   { label: "Admin", href: "/admin" },
+];
+
+export const profileMenuLinks = [
+  { key: "dashboard", label: "Dashboard", href: "/dashboard" },
+  { key: "post-event", label: "Post Event", href: "/events/new" },
+  { key: "profile-settings", label: "Profile Settings", href: "/profile" },
 ];
 
 export function getNavLinks(isAuthenticated, isAdmin = false) {
   if (!isAuthenticated) return guestNavLinks;
   return isAdmin ? adminNavLinks : authenticatedNavLinks;
+}
+
+export function getProfileMenuLinks(isAuthenticated) {
+  return isAuthenticated ? profileMenuLinks : [];
 }
 
 export const footerLinks = [

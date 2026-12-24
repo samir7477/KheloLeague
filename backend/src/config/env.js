@@ -65,4 +65,8 @@ export const env = {
     pass: process.env.SMTP_PASS,
     from: process.env.EMAIL_FROM || process.env.SMTP_USER,
   },
+  admin: {
+    email: (process.env.ADMIN_EMAIL ?? "").trim().toLowerCase(),
+    password: process.env.ADMIN_PASSWORD ?? "",
+  },
 };

@@ -6,15 +6,16 @@ import { LogIn, UserPlus } from "lucide-react";
 import Button from "@/components/ui/Button";
 import Container from "@/components/ui/Container";
 import { cn } from "@/utils/cn";
-import LogoutButton from "@/components/auth/LogoutButton";
 import BrandLogo from "./BrandLogo";
 import MobileNav from "./MobileNav";
 import { getNavLinks } from "./nav-links";
+import ProfileMenu from "./ProfileMenu";
 
 const navLinkStyles =
   "rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue focus-visible:ring-offset-2";
 
 export default function SiteHeader({
+  user = null,
   isAuthenticated = false,
   isAuthLoading = false,
   isAdmin = false,
@@ -57,7 +58,7 @@ export default function SiteHeader({
                 aria-hidden="true"
               />
             ) : isAuthenticated ? (
-              <LogoutButton size="sm" />
+              <ProfileMenu user={user} />
             ) : (
               <>
                 <Button href="/login" variant="ghost" size="sm">
@@ -75,6 +76,7 @@ export default function SiteHeader({
 
         <MobileNav
           links={links}
+          user={user}
           isAuthenticated={isAuthenticated}
           isAuthLoading={isAuthLoading}
         />

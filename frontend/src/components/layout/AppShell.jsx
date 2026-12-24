@@ -21,6 +21,7 @@ export default function AppShell({ children }) {
         Skip to content
       </a>
       <SiteHeader
+        user={user}
         isAuthenticated={Boolean(user)}
         isAuthLoading={isAuthLoading}
         isAdmin={user?.role === "Admin"}
