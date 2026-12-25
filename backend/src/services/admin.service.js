@@ -14,6 +14,7 @@ import {
 import { toPublicEvent } from "../utils/public-event.js";
 import { toAdminReport, toPublicReport } from "../utils/public-report.js";
 import { toPublicUser } from "../utils/public-user.js";
+import { cleanupUnreferencedImage } from "./image-storage.service.js";
 
 function throwValidationError(errors) {
   if (Object.keys(errors).length > 0) {
@@ -145,6 +146,14 @@ export async function deleteAdminEvent(eventId, adminId) {
         },
       },
     );
+  }
+
+  const posterPublicId =
+    typeof deleted.posterPublicId === "string" && deleted.posterPublicId
+      ? deleted.posterPublicId
+      : null;
+  if (posterPublicId) {
+    await cleanupUnreferencedImage(posterPublicId);
   }
 }
 

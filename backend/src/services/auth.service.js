@@ -9,6 +9,10 @@ import {
   validateRegistrationInput,
 } from "../utils/validators.js";
 import { startOtpVerification } from "./otp.service.js";
+import {
+  cleanupUnreferencedImage,
+  saveProfileImage,
+} from "./image-storage.service.js";
 
 const SALT_ROUNDS = 12;
 
@@ -204,6 +208,70 @@ export async function updateUserProfile(user, input = {}) {
 
   if (!updatedUser) {
     throw new ApiError(404, "User profile not found.");
+  }
+
+  return toPublicUser(updatedUser);
+}
+
+export async function updateUserProfileImage(user, buffer, declaredType) {
+  const previousPublicId =
+    typeof user.profileImagePublicId === "string" && user.profileImagePublicId
+      ? user.profileImagePublicId
+      : null;
+
+  const image = await saveProfileImage(buffer, declaredType);
+
+  let updatedUser;
+  try {
+    updatedUser = await User.findByIdAndUpdate(
+      user._id,
+      {
+        $set: {
+          profileImageUrl: image.url,
+          profileImagePublicId: image.publicId,
+        },
+      },
+      { returnDocument: "after", runValidators: true },
+    );
+
+    if (!updatedUser) {
+      throw new ApiError(404, "User profile not found.");
+    }
+  } catch (error) {
+    await cleanupUnreferencedImage(image.publicId);
+    throw error;
+  }
+
+  if (previousPublicId && previousPublicId !== image.publicId) {
+    await cleanupUnreferencedImage(previousPublicId);
+  }
+
+  return toPublicUser(updatedUser);
+}
+
+export async function removeUserProfileImage(user) {
+  const previousPublicId =
+    typeof user.profileImagePublicId === "string" && user.profileImagePublicId
+      ? user.profileImagePublicId
+      : null;
+
+  const updatedUser = await User.findByIdAndUpdate(
+    user._id,
+    {
+      $set: {
+        profileImageUrl: null,
+        profileImagePublicId: null,
+      },
+    },
+    { returnDocument: "after", runValidators: true },
+  );
+
+  if (!updatedUser) {
+    throw new ApiError(404, "User profile not found.");
+  }
+
+  if (previousPublicId) {
+    await cleanupUnreferencedImage(previousPublicId);
   }
 
   return toPublicUser(updatedUser);

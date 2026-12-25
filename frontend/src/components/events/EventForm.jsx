@@ -33,6 +33,11 @@ import {
   getEventFormValuesFromEvent,
   validateEventForm,
 } from "@/utils/event-form-validation";
+import {
+  IMAGE_UPLOAD_ACCEPT,
+  MAX_IMAGE_SIZE_LABEL,
+  validateImageFile,
+} from "@/utils/image-upload";
 import EventPoster from "./EventPoster";
 
 const EMPTY_EVENT_VALUES = {
@@ -45,14 +50,12 @@ const EMPTY_EVENT_VALUES = {
   district: "",
   state: "",
   posterUrl: "",
+  posterPublicId: "",
   mapLocation: "",
   entryFee: "",
   organiserName: "",
   contactNumber: "",
 };
-
-const POSTER_TYPES = ["image/jpeg", "image/png", "image/webp"];
-const MAX_POSTER_BYTES = 5 * 1024 * 1024;
 
 export default function EventForm({
   mode = "create",
@@ -92,16 +95,9 @@ export default function EventForm({
     setPosterNotice("");
     setSuccessMessage("");
 
-    if (!POSTER_TYPES.includes(file.type)) {
-      setPosterError("Choose a JPG, PNG, or WebP image.");
-      return;
-    }
-    if (file.size === 0) {
-      setPosterError("Choose a non-empty image file.");
-      return;
-    }
-    if (file.size > MAX_POSTER_BYTES) {
-      setPosterError("Poster image must be 5 MB or smaller.");
+    const validationError = validateImageFile(file, "Poster image");
+    if (validationError) {
+      setPosterError(validationError);
       return;
     }
 
@@ -109,7 +105,14 @@ export default function EventForm({
 
     try {
       const data = await uploadEventPoster(file);
-      setValues((current) => ({ ...current, posterUrl: data.url }));
+      if (!data?.url) {
+        throw new Error("Unable to upload the poster. Please try again.");
+      }
+      setValues((current) => ({
+        ...current,
+        posterUrl: data.url,
+        posterPublicId: data.publicId ?? "",
+      }));
       setFieldErrors((current) => ({ ...current, posterUrl: undefined }));
       setPosterNotice("Poster uploaded. Submit the event to save it.");
     } catch (uploadError) {
@@ -123,7 +126,11 @@ export default function EventForm({
 
   const handleRemovePoster = () => {
     if (isUploadingPoster || isSubmitting) return;
-    setValues((current) => ({ ...current, posterUrl: "" }));
+    setValues((current) => ({
+      ...current,
+      posterUrl: "",
+      posterPublicId: "",
+    }));
     setPosterError("");
     setPosterNotice("");
     setFieldErrors((current) => ({ ...current, posterUrl: undefined }));
@@ -458,8 +465,8 @@ export default function EventForm({
         <div>
           <h2 className="text-lg font-semibold text-midnight">Event Poster (optional)</h2>
           <p className="mt-1 text-sm leading-6 text-muted">
-            Upload a JPG, PNG, or WebP image up to 5 MB. Events without a poster use a
-            Khelo League date artwork.
+            Upload a JPG, JPEG, or PNG image up to {MAX_IMAGE_SIZE_LABEL}. Events without a
+            poster use a Khelo League date artwork.
           </p>
         </div>
 
@@ -476,11 +483,14 @@ export default function EventForm({
               id="event-poster-upload"
               name="poster"
               type="file"
-              accept="image/jpeg,image/png,image/webp"
+              accept={IMAGE_UPLOAD_ACCEPT}
               onChange={handlePosterSelection}
               disabled={isBusy}
               className="mt-2 block w-full cursor-pointer text-sm text-muted file:mr-3 file:cursor-pointer file:rounded-xl file:border-0 file:bg-blue file:px-4 file:py-2.5 file:text-sm file:font-semibold file:text-white hover:file:bg-blue-hover disabled:cursor-not-allowed disabled:opacity-60"
             />
+            <p className="mt-2 text-xs leading-5 text-muted">
+              Accepted formats: JPG, JPEG, PNG. Maximum size: {MAX_IMAGE_SIZE_LABEL}.
+            </p>
 
             {isUploadingPoster ? (
               <p className="mt-3 flex items-center gap-2 text-sm font-medium text-blue">

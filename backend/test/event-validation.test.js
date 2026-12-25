@@ -120,6 +120,41 @@ test("event validation rejects invalid field values", () => {
   assert.match(badProtocol.errors.posterUrl, /http/i);
 });
 
+test("event validation only accepts managed poster references that match the URL", () => {
+  const posterUrl =
+    "https://res.cloudinary.com/demo/image/upload/v1/khelo-league/event-poster-123.jpg";
+  const posterPublicId = "khelo-league/event-poster-123";
+
+  const valid = validateEventInput({
+    ...validEvent,
+    posterUrl,
+    posterPublicId,
+  });
+  assert.deepEqual(valid.errors, {});
+  assert.equal(valid.values.posterPublicId, posterPublicId);
+
+  const update = validateEventUpdateInput({ posterUrl, posterPublicId });
+  assert.deepEqual(update.errors, {});
+  assert.equal(update.values.posterPublicId, posterPublicId);
+
+  const mismatched = validateEventInput({
+    ...validEvent,
+    posterUrl,
+    posterPublicId: "khelo-league/event-poster-12",
+  });
+  assert.match(mismatched.errors.posterPublicId, /match/i);
+
+  const withoutUrl = validateEventUpdateInput({ posterPublicId });
+  assert.match(withoutUrl.errors.posterPublicId, /Poster URL is required/i);
+
+  const wrongFolder = validateEventInput({
+    ...validEvent,
+    posterUrl,
+    posterPublicId: "other-folder/event-poster-123",
+  });
+  assert.match(wrongFolder.errors.posterPublicId, /valid poster reference/i);
+});
+
 test("event validation ignores forbidden and server-managed fields on create", () => {
   const { values, errors } = validateEventInput({
     ...validEvent,

@@ -54,6 +54,18 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    profileImageUrl: {
+      type: String,
+      trim: true,
+      default: null,
+      maxlength: [2048, "Profile image URL must be 2048 characters or fewer."],
+    },
+    profileImagePublicId: {
+      type: String,
+      trim: true,
+      default: null,
+      maxlength: [255, "Profile image reference must be 255 characters or fewer."],
+    },
   },
   {
     timestamps: true,
@@ -77,5 +89,6 @@ userSchema.index(
   { unique: true, partialFilterExpression: { phone: { $type: "string" } } },
 );
 userSchema.index({ accountStatus: 1 });
+userSchema.index({ profileImagePublicId: 1 });
 
 export default mongoose.models.User || mongoose.model("User", userSchema);

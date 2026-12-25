@@ -1,4 +1,10 @@
-import { loginUser, registerUser, updateUserProfile } from "../services/auth.service.js";
+import {
+  loginUser,
+  registerUser,
+  removeUserProfileImage,
+  updateUserProfile,
+  updateUserProfileImage,
+} from "../services/auth.service.js";
 import {
   getVerificationStatus,
   issueOtp,
@@ -63,6 +69,31 @@ export const updateMe = asyncHandler(async (req, res) => {
   res.status(200).json({
     success: true,
     message: "Profile updated successfully.",
+    user,
+  });
+});
+
+export const uploadProfileImage = asyncHandler(async (req, res) => {
+  const user = await updateUserProfileImage(
+    req.user,
+    req.body,
+    req.headers["content-type"],
+  );
+
+  res.status(200).json({
+    success: true,
+    message: "Profile picture updated successfully.",
+    user,
+    url: user.profileImageUrl,
+  });
+});
+
+export const removeProfileImage = asyncHandler(async (req, res) => {
+  const user = await removeUserProfileImage(req.user);
+
+  res.status(200).json({
+    success: true,
+    message: "Profile picture removed successfully.",
     user,
   });
 });

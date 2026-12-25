@@ -71,6 +71,12 @@ const eventSchema = new mongoose.Schema(
       default: null,
       maxlength: [2048, "Poster URL must be 2048 characters or fewer."],
     },
+    posterPublicId: {
+      type: String,
+      trim: true,
+      default: null,
+      maxlength: [255, "Poster reference must be 255 characters or fewer."],
+    },
     mapLocation: {
       type: String,
       trim: true,
@@ -117,6 +123,7 @@ eventSchema.index({ approvalStatus: 1, eventDate: 1 });
 eventSchema.index({ approvalStatus: 1, state: 1, district: 1 });
 // A user's own events dashboard.
 eventSchema.index({ userId: 1, createdAt: -1 });
+eventSchema.index({ posterPublicId: 1 });
 // Keyword searches across the primary searchable text fields.
 eventSchema.index(
   {

@@ -20,6 +20,18 @@ export function updateCurrentUser(payload) {
   return apiRequest("/auth/me", { method: "PATCH", body: payload });
 }
 
+export function uploadProfileImage(file) {
+  return apiRequest("/auth/me/profile-image", {
+    method: "POST",
+    body: file,
+    headers: { "Content-Type": file.type || "application/octet-stream" },
+  });
+}
+
+export function removeProfileImage() {
+  return apiRequest("/auth/me/profile-image", { method: "DELETE" });
+}
+
 export function getVerificationStatus(token) {
   return apiRequest("/auth/verification-status", {
     method: "GET",

@@ -6,7 +6,9 @@ import {
   loginUser,
   logoutUser,
   registerUser,
+  removeProfileImage as removeProfileImageRequest,
   updateCurrentUser,
+  uploadProfileImage as uploadProfileImageRequest,
 } from "@/services/auth.service";
 import { saveVerificationSession } from "@/utils/verification-storage";
 
@@ -70,6 +72,18 @@ export default function AuthProvider({ children }) {
     return data.user;
   };
 
+  const updateProfileImage = async (file) => {
+    const data = await uploadProfileImageRequest(file);
+    setUser(data.user);
+    return data.user;
+  };
+
+  const removeProfileImage = async () => {
+    const data = await removeProfileImageRequest();
+    setUser(data.user);
+    return data.user;
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -81,6 +95,8 @@ export default function AuthProvider({ children }) {
         register,
         logout,
         updateProfile,
+        updateProfileImage,
+        removeProfileImage,
       }}
     >
       {children}

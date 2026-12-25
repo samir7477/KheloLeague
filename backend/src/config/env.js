@@ -69,4 +69,9 @@ export const env = {
     email: (process.env.ADMIN_EMAIL ?? "").trim().toLowerCase(),
     password: process.env.ADMIN_PASSWORD ?? "",
   },
+  cloudinary: {
+    cloudName: (process.env.CLOUDINARY_CLOUD_NAME ?? "").trim(),
+    apiKey: (process.env.CLOUDINARY_API_KEY ?? "").trim(),
+    apiSecret: (process.env.CLOUDINARY_API_SECRET ?? "").trim(),
+  },
 };

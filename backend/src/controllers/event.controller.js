@@ -1,4 +1,4 @@
-import { saveEventPoster } from "../services/poster-storage.service.js";
+import { saveEventPoster } from "../services/image-storage.service.js";
 import { reportEvent as reportEventService } from "../services/report.service.js";
 import {
   createEvent as createEventService,
@@ -51,6 +51,7 @@ export const uploadPoster = asyncHandler(async (req, res) => {
     success: true,
     message: "Poster uploaded successfully.",
     url: poster.url,
+    publicId: poster.publicId,
   });
 });
 

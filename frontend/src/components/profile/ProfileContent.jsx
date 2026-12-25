@@ -1,13 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   CalendarDays,
+  Camera,
   Loader2,
   Mail,
   Phone,
   Save,
   ShieldCheck,
+  Trash2,
   UserRound,
 } from "lucide-react";
 import LogoutButton from "@/components/auth/LogoutButton";
@@ -18,6 +20,12 @@ import FormAlert from "@/components/ui/FormAlert";
 import FormField from "@/components/ui/FormField";
 import { useAuth } from "@/hooks/useAuth";
 import { validateProfileForm } from "@/utils/auth-validation";
+import { resolveMediaUrl } from "@/utils/event-display";
+import {
+  IMAGE_UPLOAD_ACCEPT,
+  MAX_IMAGE_SIZE_LABEL,
+  validateImageFile,
+} from "@/utils/image-upload";
 
 function getInitials(fullName = "") {
   const initials = fullName
@@ -45,7 +53,8 @@ function formatMemberSince(value) {
 }
 
 export default function ProfileContent() {
-  const { user, updateProfile } = useAuth();
+  const { user, updateProfile, updateProfileImage, removeProfileImage } = useAuth();
+  const imageInputRef = useRef(null);
 
   const [values, setValues] = useState({
     fullName: user?.fullName ?? "",
@@ -55,6 +64,9 @@ export default function ProfileContent() {
   const [formError, setFormError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [isUpdatingImage, setIsUpdatingImage] = useState(false);
+  const [imageError, setImageError] = useState("");
+  const [imageNotice, setImageNotice] = useState("");
 
   if (!user) return null;
 
@@ -74,9 +86,58 @@ export default function ProfileContent() {
     setSuccessMessage("");
   };
 
+  const handleImageSelection = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setImageError("");
+    setImageNotice("");
+
+    const validationError = validateImageFile(file, "Profile picture");
+    if (validationError) {
+      setImageError(validationError);
+      return;
+    }
+
+    setIsUpdatingImage(true);
+
+    try {
+      await updateProfileImage(file);
+      setImageNotice("Profile picture updated successfully.");
+    } catch (uploadError) {
+      setImageError(
+        uploadError?.message ?? "Unable to update your profile picture. Please try again.",
+      );
+    } finally {
+      setIsUpdatingImage(false);
+      if (imageInputRef.current) imageInputRef.current.value = "";
+    }
+  };
+
+  const handleRemoveImage = async () => {
+    if (isUpdatingImage || !user.profileImageUrl) return;
+
+    setImageError("");
+    setImageNotice("");
+    setIsUpdatingImage(true);
+
+    try {
+      await removeProfileImage();
+      setImageNotice("Profile picture removed.");
+      if (imageInputRef.current) imageInputRef.current.value = "";
+    } catch (removeError) {
+      setImageError(
+        removeError?.message ?? "Unable to remove your profile picture. Please try again.",
+      );
+    } finally {
+      setIsUpdatingImage(false);
+    }
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
-    if (isSaving) return;
+    if (isSaving || isUpdatingImage) return;
 
     setFormError("");
     setSuccessMessage("");
@@ -134,9 +195,18 @@ export default function ProfileContent() {
         <div className="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
           <Card padding="lg" className="flex flex-col">
             <div className="flex items-center gap-4">
-              <span className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-blue text-xl font-bold text-white shadow-sm">
-                {getInitials(user.fullName)}
-              </span>
+              {user.profileImageUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={resolveMediaUrl(user.profileImageUrl)}
+                  alt={`${user.fullName || "User"} profile picture`}
+                  className="size-16 shrink-0 rounded-2xl object-cover shadow-sm"
+                />
+              ) : (
+                <span className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-blue text-xl font-bold text-white shadow-sm">
+                  {getInitials(user.fullName)}
+                </span>
+              )}
               <div className="min-w-0">
                 <h2 className="truncate text-xl font-semibold text-midnight">
                   {user.fullName}
@@ -146,6 +216,60 @@ export default function ProfileContent() {
                   {roleLabel}
                 </span>
               </div>
+            </div>
+
+            <div className="mt-6 rounded-2xl border border-dashed border-border-strong bg-light/70 p-4">
+              <label
+                htmlFor="profile-picture-upload"
+                className="flex items-center gap-2 text-sm font-medium text-midnight"
+              >
+                <Camera className="size-4 text-blue" aria-hidden="true" />
+                Profile picture
+              </label>
+              <input
+                ref={imageInputRef}
+                id="profile-picture-upload"
+                name="profileImage"
+                type="file"
+                accept={IMAGE_UPLOAD_ACCEPT}
+                onChange={handleImageSelection}
+                disabled={isUpdatingImage || isSaving}
+                className="mt-2 block w-full cursor-pointer text-sm text-muted file:mr-3 file:cursor-pointer file:rounded-xl file:border-0 file:bg-blue file:px-4 file:py-2.5 file:text-sm file:font-semibold file:text-white hover:file:bg-blue-hover disabled:cursor-not-allowed disabled:opacity-60"
+              />
+              <p className="mt-2 text-xs leading-5 text-muted">
+                JPG, JPEG, or PNG up to {MAX_IMAGE_SIZE_LABEL}.
+              </p>
+
+              {isUpdatingImage ? (
+                <p className="mt-3 flex items-center gap-2 text-sm font-medium text-blue">
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  Updating profile picture...
+                </p>
+              ) : null}
+
+              {imageError ? (
+                <p role="alert" className="mt-3 text-sm font-medium text-danger">
+                  {imageError}
+                </p>
+              ) : null}
+
+              {imageNotice ? (
+                <p className="mt-3 text-sm font-medium text-success">{imageNotice}</p>
+              ) : null}
+
+              {user.profileImageUrl && !isUpdatingImage ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="mt-3"
+                  onClick={handleRemoveImage}
+                  disabled={isSaving}
+                >
+                  <Trash2 className="size-4" aria-hidden="true" />
+                  Remove picture
+                </Button>
+              ) : null}
             </div>
 
             <dl className="mt-6 space-y-4 border-t border-border pt-6 text-sm">
@@ -251,7 +375,12 @@ export default function ProfileContent() {
                 hint="Email cannot be changed right now."
               />
 
-              <Button type="submit" size="lg" className="w-full sm:w-auto" disabled={isSaving}>
+              <Button
+                type="submit"
+                size="lg"
+                className="w-full sm:w-auto"
+                disabled={isSaving || isUpdatingImage}
+              >
                 {isSaving ? (
                   <Loader2 className="size-4 animate-spin" aria-hidden="true" />
                 ) : (

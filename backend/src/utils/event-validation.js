@@ -8,6 +8,7 @@ export const EVENT_MUTABLE_FIELDS = Object.freeze([
   "district",
   "state",
   "posterUrl",
+  "posterPublicId",
   "mapLocation",
   "entryFee",
   "organiserName",
@@ -18,6 +19,7 @@ const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const CONTACT_PATTERN = /^\+?[0-9\s().-]+$/;
 const POSTER_PROTOCOLS = new Set(["http:", "https:"]);
+const POSTER_PUBLIC_ID_PATTERN = /^khelo-league\/[A-Za-z0-9_-]{1,240}$/;
 
 function hasOwn(object, key) {
   return Object.prototype.hasOwnProperty.call(object, key);
@@ -127,6 +129,36 @@ function parsePosterUrl(value, errors) {
   return raw;
 }
 
+function parsePosterPublicId(value, errors) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string") {
+    errors.posterPublicId = "Enter a valid poster reference.";
+    return null;
+  }
+
+  const raw = value.trim();
+  if (!raw) return null;
+  if (raw.length > 255 || !POSTER_PUBLIC_ID_PATTERN.test(raw)) {
+    errors.posterPublicId = "Enter a valid poster reference.";
+    return null;
+  }
+  return raw;
+}
+
+function posterReferenceMatchesUrl(posterUrl, publicId) {
+  if (!posterUrl || !publicId) return false;
+  try {
+    const parsed = new URL(posterUrl);
+    if (parsed.protocol !== "https:") return false;
+    const pathname = decodeURIComponent(parsed.pathname);
+    return (
+      pathname.endsWith(`/${publicId}`) || pathname.includes(`/${publicId}.`)
+    );
+  } catch {
+    return false;
+  }
+}
+
 function parseMapLocation(value, errors) {
   if (value === undefined || value === null) return null;
   if (typeof value !== "string") {
@@ -234,6 +266,16 @@ function validateEventFields(body) {
   values.district = requiredText(body.district, "District", 2, 120, errors, "district");
   values.state = requiredText(body.state, "State", 2, 120, errors, "state");
   values.posterUrl = parsePosterUrl(body.posterUrl, errors);
+  values.posterPublicId = parsePosterPublicId(body.posterPublicId, errors);
+  if (
+    values.posterPublicId &&
+    (!values.posterUrl ||
+      !posterReferenceMatchesUrl(values.posterUrl, values.posterPublicId))
+  ) {
+    errors.posterPublicId =
+      "Poster reference must match the uploaded HTTPS poster URL.";
+    values.posterPublicId = null;
+  }
   values.mapLocation = parseMapLocation(body.mapLocation, errors);
   values.entryFee = parseEntryFee(body.entryFee, errors);
   values.organiserName = requiredText(
@@ -296,6 +338,15 @@ export function validateEventUpdateInput(body = {}) {
   for (const field of EVENT_MUTABLE_FIELDS) {
     if (!hasOwn(partialBody, field) || errors[field]) continue;
     updateValues[field] = values[field];
+  }
+
+  if (
+    hasOwn(partialBody, "posterPublicId") &&
+    !hasOwn(partialBody, "posterUrl")
+  ) {
+    errors.posterPublicId =
+      "Poster URL is required when updating the poster reference.";
+    delete updateValues.posterPublicId;
   }
 
   if (Object.keys(errors).length > 0) {

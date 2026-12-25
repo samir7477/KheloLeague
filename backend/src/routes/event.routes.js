@@ -20,8 +20,8 @@ router.post(
   "/poster",
   protect,
   raw({
-    type: ["image/jpeg", "image/png", "image/webp"],
-    limit: "5mb",
+    type: () => true,
+    limit: "2mb",
   }),
   uploadPoster,
 );

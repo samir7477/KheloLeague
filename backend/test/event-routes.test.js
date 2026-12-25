@@ -1,8 +1,5 @@
 import assert from "node:assert/strict";
-import { stat, unlink } from "node:fs/promises";
-import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 
 Object.assign(process.env, {
   NODE_ENV: "test",
@@ -14,12 +11,49 @@ Object.assign(process.env, {
   SMTP_USER: "",
   SMTP_PASS: "",
   EMAIL_FROM: "",
+  CLOUDINARY_CLOUD_NAME: "test-cloud",
+  CLOUDINARY_API_KEY: "test-api-key",
+  CLOUDINARY_API_SECRET: "test-api-secret",
 });
 
 const { createApp } = await import("../src/app.js");
 const { default: Event } = await import("../src/models/Event.js");
 const { default: User } = await import("../src/models/User.js");
 const { signAuthToken } = await import("../src/utils/auth-token.js");
+const { Writable } = await import("node:stream");
+const { v2: cloudinary } = await import("cloudinary");
+
+function stubPosterUpload(t) {
+  const originalUploadStream = cloudinary.uploader.upload_stream;
+  const uploads = [];
+
+  cloudinary.uploader.upload_stream = (options, callback) => {
+    const chunks = [];
+    const stream = new Writable({
+      write(chunk, _encoding, done) {
+        chunks.push(Buffer.from(chunk));
+        done();
+      },
+    });
+    stream.on("finish", () => {
+      const buffer = Buffer.concat(chunks);
+      uploads.push({ options, buffer });
+      const publicId = `${options.folder}/${options.public_id}`;
+      callback(null, {
+        secure_url: `https://res.cloudinary.com/test-cloud/image/upload/v1700000000/${publicId}.png`,
+        public_id: publicId,
+        resource_type: "image",
+      });
+    });
+    return stream;
+  };
+
+  t.after(() => {
+    cloudinary.uploader.upload_stream = originalUploadStream;
+  });
+
+  return uploads;
+}
 
 const ownerId = "507f1f77bcf86cd799439011";
 const otherId = "507f1f77bcf86cd799439012";
@@ -526,7 +560,8 @@ test("event API routes enforce validation, authentication, ownership, and visibi
   assert.equal(ownerCreated.status, 200);
   assert.equal(ownerCreated.data.event.id, createdId);
 
-  // Poster upload is authenticated, validates real image bytes, and stores a file.
+  // Poster upload is authenticated, validates real image bytes, and uploads to Cloudinary.
+  const uploads = stubPosterUpload(t);
   const pngBytes = Buffer.from([
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
   ]);
@@ -545,7 +580,21 @@ test("event API routes enforce validation, authentication, ownership, and visibi
     },
     body: Buffer.from("not a png"),
   });
-  assert.equal(invalidUpload.status, 415);
+  assert.equal(invalidUpload.status, 400);
+  const invalidUploadBody = await invalidUpload.json();
+  assert.match(invalidUploadBody.message, /JPG, JPEG, or PNG/);
+
+  const oversizedUpload = await fetch(`${baseUrl}/events/poster`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${ownerToken}`,
+      "Content-Type": "image/png",
+    },
+    body: Buffer.alloc(2 * 1024 * 1024 + 1, 0x89),
+  });
+  assert.equal(oversizedUpload.status, 400);
+  const oversizedBody = await oversizedUpload.json();
+  assert.match(oversizedBody.message, /2 MB/);
 
   const uploadResponse = await fetch(`${baseUrl}/events/poster`, {
     method: "POST",
@@ -558,12 +607,14 @@ test("event API routes enforce validation, authentication, ownership, and visibi
   const uploaded = await uploadResponse.json();
   assert.equal(uploadResponse.status, 201);
   assert.equal(uploaded.success, true);
-  assert.match(uploaded.url, /^\/uploads\/events\/[0-9a-f-]+\.png$/);
-  const uploadedPath = path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    "..",
-    uploaded.url.replace(/^\//, ""),
+  assert.match(
+    uploaded.url,
+    /^https:\/\/res\.cloudinary\.com\/test-cloud\/image\/upload\/.+\/khelo-league\/event-poster-[0-9a-f-]+\.png$/,
   );
-  assert.equal((await stat(uploadedPath)).isFile(), true);
-  await unlink(uploadedPath).catch(() => {});
+  assert.match(uploaded.publicId, /^khelo-league\/event-poster-[0-9a-f-]+$/);
+  assert.equal(uploads.length, 1);
+  assert.equal(uploads[0].options.folder, "khelo-league");
+  assert.equal(uploads[0].options.resource_type, "image");
+  assert.equal(uploads[0].options.quality, "auto:good");
+  assert.equal(uploads[0].buffer.equals(pngBytes), true);
 });

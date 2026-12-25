@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import LogoutButton from "@/components/auth/LogoutButton";
 import { cn } from "@/utils/cn";
+import { resolveMediaUrl } from "@/utils/event-display";
 import { getProfileMenuLinks } from "./nav-links";
 
 const menuIcons = {
@@ -109,9 +110,18 @@ export default function ProfileMenu({ user = null }) {
           className="absolute right-0 top-[calc(100%+0.5rem)] z-50 w-64 rounded-2xl border border-border bg-surface p-2 shadow-card"
         >
           <div className="flex items-center gap-3 border-b border-border px-2.5 pb-3 pt-2">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-tint text-xs font-bold text-blue-hover">
-              {getInitials(user.fullName)}
-            </span>
+            {user.profileImageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={resolveMediaUrl(user.profileImageUrl)}
+                alt={`${user.fullName || "User"} profile picture`}
+                className="size-9 shrink-0 rounded-xl object-cover"
+              />
+            ) : (
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-tint text-xs font-bold text-blue-hover">
+                {getInitials(user.fullName)}
+              </span>
+            )}
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-midnight">
                 {user.fullName || "Khelo League user"}

@@ -46,8 +46,13 @@ export function errorHandler(err, req, res, next) {
     message = "Invalid JSON request body.";
     errors = null;
   } else if (err.type === "entity.too.large") {
-    statusCode = 413;
-    message = "Uploaded file is too large. Maximum size is 5 MB.";
+    const isImageUpload = /^\/api\/(?:events\/poster|auth\/me\/profile-image)(?:\?|$)/.test(
+      req.originalUrl ?? "",
+    );
+    statusCode = isImageUpload ? 400 : 413;
+    message = isImageUpload
+      ? "Image is too large. Maximum size is 2 MB."
+      : "Request body is too large.";
     errors = null;
   }
 

@@ -4,7 +4,7 @@ import express from "express";
 import { env } from "./config/env.js";
 import { errorHandler, notFound } from "./middleware/error.middleware.js";
 import routes from "./routes/index.js";
-import { UPLOADS_ROOT } from "./services/poster-storage.service.js";
+import { UPLOADS_ROOT } from "./services/image-storage.service.js";
 
 export function createApp() {
   const app = express();

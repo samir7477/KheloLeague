@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, raw } from "express";
 import { rateLimit } from "express-rate-limit";
 import { env } from "../config/env.js";
 import {
@@ -6,9 +6,11 @@ import {
   login,
   logout,
   register,
+  removeProfileImage,
   resendOtp,
   sendOtp,
   updateMe,
+  uploadProfileImage,
   verificationStatus,
   verifyOtpController,
 } from "../controllers/auth.controller.js";
@@ -53,6 +55,16 @@ router.post("/login", loginLimit, login);
 router.post("/logout", logout);
 router.get("/me", protect, getMe);
 router.patch("/me", protect, updateMe);
+router.post(
+  "/me/profile-image",
+  protect,
+  raw({
+    type: () => true,
+    limit: "2mb",
+  }),
+  uploadProfileImage,
+);
+router.delete("/me/profile-image", protect, removeProfileImage);
 
 router.post("/send-otp", requireOtpVerification, otpGenerationLimit, sendOtp);
 router.post("/resend-otp", requireOtpVerification, otpGenerationLimit, resendOtp);

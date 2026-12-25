@@ -19,6 +19,7 @@ export function toPublicUser(user) {
     isVerified: Boolean(emailVerified || verifiedVia),
     emailVerified,
     accountStatus: source.accountStatus ?? "active",
+    profileImageUrl: source.profileImageUrl ?? null,
     createdAt: source.createdAt,
     updatedAt: source.updatedAt,
   };

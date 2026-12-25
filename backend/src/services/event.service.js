@@ -6,6 +6,7 @@ import {
   validateEventUpdateInput,
 } from "../utils/event-validation.js";
 import { toPublicEvent } from "../utils/public-event.js";
+import { cleanupUnreferencedImage } from "./image-storage.service.js";
 
 function throwValidationError(errors) {
   if (Object.keys(errors).length > 0) {
@@ -156,9 +157,36 @@ export async function updateEvent(id, userId, input = {}) {
   const { values, errors } = validateEventUpdateInput(input);
   throwValidationError(errors);
 
+  const updateValues = { ...values };
+  const oldPosterPublicId =
+    typeof event.posterPublicId === "string" && event.posterPublicId
+      ? event.posterPublicId
+      : null;
+  let posterToCleanup = null;
+
+  if (Object.prototype.hasOwnProperty.call(updateValues, "posterUrl")) {
+    const oldPosterUrl = event.posterUrl ?? null;
+    const newPosterUrl = updateValues.posterUrl ?? null;
+
+    if (newPosterUrl === oldPosterUrl) {
+      // Keep the stored Cloudinary reference when the URL did not change.
+      if (oldPosterPublicId) updateValues.posterPublicId = oldPosterPublicId;
+      else delete updateValues.posterPublicId;
+    } else {
+      if (!Object.prototype.hasOwnProperty.call(updateValues, "posterPublicId")) {
+        updateValues.posterPublicId = null;
+      }
+
+      const nextPosterPublicId = updateValues.posterPublicId ?? null;
+      if (oldPosterPublicId && oldPosterPublicId !== nextPosterPublicId) {
+        posterToCleanup = oldPosterPublicId;
+      }
+    }
+  }
+
   const updated = await Event.findByIdAndUpdate(
     event._id,
-    { $set: values },
+    { $set: updateValues },
     { returnDocument: "after", runValidators: true },
   );
 
@@ -166,14 +194,26 @@ export async function updateEvent(id, userId, input = {}) {
     throw new ApiError(404, "Event not found.");
   }
 
+  if (posterToCleanup) {
+    await cleanupUnreferencedImage(posterToCleanup);
+  }
+
   return toPublicEvent(updated);
 }
 
 export async function deleteEvent(id, userId) {
   const event = await loadOwnedEvent(id, userId, "delete");
+  const posterPublicId =
+    typeof event.posterPublicId === "string" && event.posterPublicId
+      ? event.posterPublicId
+      : null;
 
   const deleted = await Event.findByIdAndDelete(event._id);
   if (!deleted) {
     throw new ApiError(404, "Event not found.");
+  }
+
+  if (posterPublicId) {
+    await cleanupUnreferencedImage(posterPublicId);
   }
 }

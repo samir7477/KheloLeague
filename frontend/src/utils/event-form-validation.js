@@ -146,8 +146,9 @@ export function buildEventPayload(values) {
   const mapLocation = readString(values.mapLocation);
   const startTime = readString(values.startTime);
   const entryFeeText = String(values.entryFee ?? "").trim();
+  const posterPublicId = readString(values.posterPublicId);
 
-  return {
+  const payload = {
     title: readString(values.title),
     description: readString(values.description),
     eventDate: readString(values.eventDate),
@@ -162,6 +163,10 @@ export function buildEventPayload(values) {
     organiserName: readString(values.organiserName),
     contactNumber: readString(values.contactNumber),
   };
+
+  if (posterPublicId) payload.posterPublicId = posterPublicId;
+
+  return payload;
 }
 
 export function getEventFormValuesFromEvent(event = {}) {
@@ -175,6 +180,7 @@ export function getEventFormValuesFromEvent(event = {}) {
     district: event.district ?? "",
     state: event.state ?? "",
     posterUrl: event.posterUrl ?? "",
+    posterPublicId: event.posterPublicId ?? "",
     mapLocation: event.mapLocation ?? "",
     entryFee:
       event.entryFee === null || event.entryFee === undefined
