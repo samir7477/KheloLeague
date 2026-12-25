@@ -39,6 +39,32 @@ if (jwtSecret.length < 32) {
 
 const parsedTokenDays = Number(process.env.AUTH_TOKEN_TTL_DAYS);
 const smtpPort = readPositiveNumber(process.env.SMTP_PORT, 587);
+const DEFAULT_EVENT_TIMEZONE = "Asia/Kolkata";
+
+function readEventTimeZone(value) {
+  const candidate = String(value ?? "").trim() || DEFAULT_EVENT_TIMEZONE;
+
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: candidate }).format(new Date(0));
+  } catch {
+    throw new Error(
+      "EVENT_TIMEZONE must be a valid IANA timezone name (for example Asia/Kolkata).",
+    );
+  }
+
+  return candidate;
+}
+
+function readIntegerInRange(value, fallback, min, max, name) {
+  if (value === undefined || String(value).trim() === "") return fallback;
+
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
+    throw new Error(`${name} must be an integer between ${min} and ${max}.`);
+  }
+
+  return parsed;
+}
 
 export const env = {
   nodeEnv,
@@ -73,5 +99,15 @@ export const env = {
     cloudName: (process.env.CLOUDINARY_CLOUD_NAME ?? "").trim(),
     apiKey: (process.env.CLOUDINARY_API_KEY ?? "").trim(),
     apiSecret: (process.env.CLOUDINARY_API_SECRET ?? "").trim(),
+  },
+  event: {
+    timezone: readEventTimeZone(process.env.EVENT_TIMEZONE),
+    cleanupHour: readIntegerInRange(
+      process.env.EVENT_CLEANUP_HOUR,
+      0,
+      0,
+      23,
+      "EVENT_CLEANUP_HOUR",
+    ),
   },
 };

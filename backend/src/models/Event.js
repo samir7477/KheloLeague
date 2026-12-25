@@ -123,6 +123,9 @@ eventSchema.index({ approvalStatus: 1, eventDate: 1 });
 eventSchema.index({ approvalStatus: 1, state: 1, district: 1 });
 // A user's own events dashboard.
 eventSchema.index({ userId: 1, createdAt: -1 });
+eventSchema.index({ userId: 1, eventDate: 1 });
+// Automatic expired-event cleanup scans by event date.
+eventSchema.index({ eventDate: 1 });
 eventSchema.index({ posterPublicId: 1 });
 // Keyword searches across the primary searchable text fields.
 eventSchema.index(

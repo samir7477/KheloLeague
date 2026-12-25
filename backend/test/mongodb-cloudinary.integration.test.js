@@ -301,6 +301,67 @@ test(
       // Legacy local poster and existing records remain untouched.
       const legacyAfter = await Event.findById(legacyEvent._id).lean();
       assert.equal(legacyAfter.posterUrl, "/uploads/events/legacy-file.png");
+
+      // Automatic cleanup: event on 15 Jan 2027 survives through 30 Jan
+      // (day 15, Ended) and is permanently deleted on 31 Jan (day 16).
+      const { cleanupExpiredEvents } = await import(
+        "../src/jobs/event-cleanup.job.js"
+      );
+      const lifecyclePosterUpload = await upload("/events/poster");
+      assert.equal(lifecyclePosterUpload.status, 201);
+      const lifecyclePoster = lifecyclePosterUpload.data;
+      const lifecycleEvent = await Event.create({
+        userId: user._id,
+        title: "Lifecycle Boundary Event",
+        description: "An event used to verify automatic cleanup.",
+        eventDate: new Date("2027-01-15T00:00:00.000Z"),
+        startTime: "09:00",
+        venueName: "Lifecycle Ground",
+        villageTownCity: "Pune",
+        district: "Pune",
+        state: "Maharashtra",
+        posterUrl: lifecyclePoster.url,
+        posterPublicId: lifecyclePoster.publicId,
+        organiserName: "Lifecycle Club",
+        contactNumber: "+91 98765 43210",
+        approvalStatus: "approved",
+      });
+      const legacyExpiredEvent = await Event.create({
+        userId: user._id,
+        title: "Legacy Expired Event",
+        description: "An event whose legacy poster file is already missing.",
+        eventDate: new Date("2027-01-15T00:00:00.000Z"),
+        venueName: "Legacy Ground",
+        villageTownCity: "Pune",
+        district: "Pune",
+        state: "Maharashtra",
+        posterUrl: "/uploads/events/missing-expired-file.png",
+        posterPublicId: null,
+        organiserName: "Legacy Club",
+        contactNumber: "+91 98765 43210",
+        approvalStatus: "approved",
+      });
+
+      const destroyedBeforeLifecycle = destroyed.length;
+      // 30 Jan 2027 17:30 IST: still inside the 15-day Ended period.
+      const dayFifteen = await cleanupExpiredEvents({
+        now: new Date("2027-01-30T12:00:00.000Z"),
+      });
+      assert.equal(dayFifteen.deleted, 0);
+      assert.ok(await Event.findById(lifecycleEvent._id));
+
+      // 31 Jan 2027 00:30 IST: day 16, both expired events are removed.
+      const daySixteen = await cleanupExpiredEvents({
+        now: new Date("2027-01-30T19:00:00.000Z"),
+      });
+      assert.equal(daySixteen.deleted, 2);
+      assert.equal(await Event.findById(lifecycleEvent._id), null);
+      assert.equal(await Event.findById(legacyExpiredEvent._id), null);
+      assert.deepEqual(destroyed.slice(destroyedBeforeLifecycle), [
+        lifecyclePoster.publicId,
+      ]);
+      // Non-expired records are untouched.
+      assert.ok(await Event.findById(legacyEvent._id));
     } finally {
       if (server) {
         await new Promise((resolve) => server.close(resolve));

@@ -6,7 +6,8 @@ import {
   validateEventUpdateInput,
 } from "../utils/event-validation.js";
 import { toPublicEvent } from "../utils/public-event.js";
-import { cleanupUnreferencedImage } from "./image-storage.service.js";
+import { cleanupUnreferencedEventPoster } from "./image-storage.service.js";
+import { getActiveEventDateCutoff, isEventExpired } from "../utils/event-status.js";
 
 function throwValidationError(errors) {
   if (Object.keys(errors).length > 0) {
@@ -34,7 +35,10 @@ export function assertValidEventId(id) {
 }
 
 export async function getApprovedEvents(query = {}) {
-  const filter = { approvalStatus: EVENT_APPROVAL_STATUSES.APPROVED };
+  const filter = {
+    approvalStatus: EVENT_APPROVAL_STATUSES.APPROVED,
+    eventDate: { $gte: getActiveEventDateCutoff() },
+  };
 
   for (const field of ["state", "district", "villageTownCity"]) {
     const raw = query?.[field];
@@ -76,7 +80,7 @@ export async function getEventById(id, user = null) {
   assertValidEventId(id);
 
   const event = await Event.findById(id).lean();
-  if (!event) {
+  if (!event || isEventExpired(event.eventDate)) {
     throw new ApiError(404, "Event not found.");
   }
 
@@ -97,7 +101,10 @@ export async function getCurrentUserEvents(userId, query = {}) {
     throw new ApiError(401, "Authentication required. Please log in.");
   }
 
-  const filter = { userId };
+  const filter = {
+    userId,
+    eventDate: { $gte: getActiveEventDateCutoff() },
+  };
   const requestedStatus = query?.approvalStatus;
 
   if (requestedStatus !== undefined && requestedStatus !== "") {
@@ -137,7 +144,7 @@ async function loadOwnedEvent(id, userId, action) {
   assertValidEventId(id);
 
   const event = await Event.findById(id);
-  if (!event) {
+  if (!event || isEventExpired(event.eventDate)) {
     throw new ApiError(404, "Event not found.");
   }
 
@@ -162,13 +169,16 @@ export async function updateEvent(id, userId, input = {}) {
     typeof event.posterPublicId === "string" && event.posterPublicId
       ? event.posterPublicId
       : null;
+  const oldPosterUrl =
+    typeof event.posterUrl === "string" && event.posterUrl
+      ? event.posterUrl
+      : null;
   let posterToCleanup = null;
 
   if (Object.prototype.hasOwnProperty.call(updateValues, "posterUrl")) {
-    const oldPosterUrl = event.posterUrl ?? null;
     const newPosterUrl = updateValues.posterUrl ?? null;
 
-    if (newPosterUrl === oldPosterUrl) {
+    if (newPosterUrl === (event.posterUrl ?? null)) {
       // Keep the stored Cloudinary reference when the URL did not change.
       if (oldPosterPublicId) updateValues.posterPublicId = oldPosterPublicId;
       else delete updateValues.posterPublicId;
@@ -178,8 +188,14 @@ export async function updateEvent(id, userId, input = {}) {
       }
 
       const nextPosterPublicId = updateValues.posterPublicId ?? null;
-      if (oldPosterPublicId && oldPosterPublicId !== nextPosterPublicId) {
-        posterToCleanup = oldPosterPublicId;
+      if (
+        (oldPosterPublicId && oldPosterPublicId !== nextPosterPublicId) ||
+        (oldPosterUrl && oldPosterUrl !== newPosterUrl)
+      ) {
+        posterToCleanup = {
+          posterPublicId: oldPosterPublicId,
+          posterUrl: oldPosterUrl,
+        };
       }
     }
   }
@@ -195,7 +211,7 @@ export async function updateEvent(id, userId, input = {}) {
   }
 
   if (posterToCleanup) {
-    await cleanupUnreferencedImage(posterToCleanup);
+    await cleanupUnreferencedEventPoster(posterToCleanup);
   }
 
   return toPublicEvent(updated);
@@ -207,13 +223,17 @@ export async function deleteEvent(id, userId) {
     typeof event.posterPublicId === "string" && event.posterPublicId
       ? event.posterPublicId
       : null;
+  const posterUrl =
+    typeof event.posterUrl === "string" && event.posterUrl
+      ? event.posterUrl
+      : null;
 
   const deleted = await Event.findByIdAndDelete(event._id);
   if (!deleted) {
     throw new ApiError(404, "Event not found.");
   }
 
-  if (posterPublicId) {
-    await cleanupUnreferencedImage(posterPublicId);
+  if (posterPublicId || posterUrl) {
+    await cleanupUnreferencedEventPoster({ posterPublicId, posterUrl });
   }
 }

@@ -1,3 +1,4 @@
+import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Event from "../models/Event.js";
@@ -14,6 +15,7 @@ const moduleDirectory = path.dirname(fileURLToPath(import.meta.url));
 // Kept for serving legacy local posters that were uploaded before Cloudinary.
 export const UPLOADS_ROOT = path.resolve(moduleDirectory, "../../uploads");
 export const EVENT_POSTER_DIRECTORY = path.join(UPLOADS_ROOT, "events");
+const LEGACY_EVENT_POSTER_PREFIX = "/uploads/events/";
 
 export const MAX_IMAGE_SIZE_MB = 2;
 export const MAX_IMAGE_BYTES = MAX_IMAGE_SIZE_MB * 1024 * 1024;
@@ -151,5 +153,76 @@ export async function cleanupUnreferencedImage(publicId) {
     return true;
   } catch {
     return false;
+  }
+}
+
+function resolveLegacyEventPosterPath(posterUrl) {
+  if (typeof posterUrl !== "string") return null;
+
+  const trimmed = posterUrl.trim();
+  if (!trimmed.startsWith(LEGACY_EVENT_POSTER_PREFIX)) return null;
+
+  const rawRelative = trimmed
+    .slice(LEGACY_EVENT_POSTER_PREFIX.length)
+    .split(/[?#]/, 1)[0];
+  if (!rawRelative) return null;
+
+  let relative;
+  try {
+    relative = decodeURIComponent(rawRelative);
+  } catch {
+    return null;
+  }
+
+  if (!relative || relative.includes("\0")) return null;
+  const normalizedRelative = relative.replace(/\\/g, "/");
+  if (normalizedRelative.startsWith("/")) return null;
+
+  const fullPath = path.resolve(EVENT_POSTER_DIRECTORY, normalizedRelative);
+  const relativeToPosterDirectory = path.relative(
+    EVENT_POSTER_DIRECTORY,
+    fullPath,
+  );
+
+  if (
+    !relativeToPosterDirectory ||
+    relativeToPosterDirectory.startsWith("..") ||
+    path.isAbsolute(relativeToPosterDirectory)
+  ) {
+    return null;
+  }
+
+  return fullPath;
+}
+
+/**
+ * Cleans up an event's associated poster after the event document is removed.
+ * Cloudinary assets are deleted only when unreferenced; legacy local uploads
+ * are unlinked safely and missing files are treated as already cleaned.
+ */
+export async function cleanupUnreferencedEventPoster({
+  posterPublicId = null,
+  posterUrl = null,
+} = {}) {
+  let cleaned = false;
+
+  if (posterPublicId) {
+    cleaned = await cleanupUnreferencedImage(posterPublicId);
+  }
+
+  const localPath = resolveLegacyEventPosterPath(posterUrl);
+  if (!localPath) return cleaned;
+
+  try {
+    const normalizedUrl = posterUrl.trim();
+    const stillReferenced = await Event.exists({ posterUrl: normalizedUrl });
+    if (stillReferenced) return cleaned;
+
+    await fs.unlink(localPath);
+    return true;
+  } catch (error) {
+    // A missing file is already clean; other filesystem failures stay non-fatal.
+    if (error?.code === "ENOENT") return cleaned;
+    return cleaned;
   }
 }

@@ -226,6 +226,10 @@ test("event API routes enforce validation, authentication, ownership, and visibi
           if (filter.approvalStatus && event.approvalStatus !== filter.approvalStatus) {
             return false;
           }
+          if (filter.eventDate?.$gte) {
+            const cutoff = new Date(filter.eventDate.$gte).getTime();
+            if (new Date(event.eventDate).getTime() < cutoff) return false;
+          }
           for (const field of ["state", "district", "villageTownCity"]) {
             const regex = filter[field]?.$regex;
             if (!regex) continue;
@@ -559,6 +563,64 @@ test("event API routes enforce validation, authentication, ownership, and visibi
   const ownerCreated = await api(`/events/${createdId}`, { token: ownerToken });
   assert.equal(ownerCreated.status, 200);
   assert.equal(ownerCreated.data.event.id, createdId);
+
+  // Events past their 15-day Ended period are hidden immediately and cannot be
+  // viewed, edited, reported, or deleted through the normal event APIs.
+  const expiredEventId = "507f1f77bcf86cd799439105";
+  state.events.push(
+    makeEvent({
+      _id: expiredEventId,
+      userId: ownerId,
+      title: "Expired Old Event",
+      eventDate: new Date("2020-01-01T00:00:00.000Z"),
+      approvalStatus: "approved",
+    }),
+  );
+
+  const publicWithoutExpired = await api("/events");
+  assert.equal(publicWithoutExpired.status, 200);
+  assert.equal(publicWithoutExpired.data.count, 2);
+  assert.equal(
+    publicWithoutExpired.data.events.some((event) => event.id === expiredEventId),
+    false,
+  );
+  assert.ok(publicWithoutExpired.data.events.every((event) => event.lifecycleStatus));
+
+  const mineWithoutExpired = await api("/events/my-events", { token: ownerToken });
+  assert.equal(mineWithoutExpired.status, 200);
+  assert.equal(
+    mineWithoutExpired.data.events.some((event) => event.id === expiredEventId),
+    false,
+  );
+
+  const expiredDetail = await api(`/events/${expiredEventId}`, {
+    token: ownerToken,
+  });
+  assert.equal(expiredDetail.status, 404);
+
+  const expiredReport = await api(`/events/${expiredEventId}/report`, {
+    method: "POST",
+    token: ownerToken,
+    body: { reason: "Report expired event" },
+  });
+  assert.equal(expiredReport.status, 404);
+
+  const expiredUpdate = await api(`/events/${expiredEventId}`, {
+    method: "PATCH",
+    token: ownerToken,
+    body: { title: "Try to revive expired event" },
+  });
+  assert.equal(expiredUpdate.status, 404);
+
+  const expiredDelete = await api(`/events/${expiredEventId}`, {
+    method: "DELETE",
+    token: ownerToken,
+  });
+  assert.equal(expiredDelete.status, 404);
+  assert.equal(
+    state.events.some((event) => String(event._id) === expiredEventId),
+    true,
+  );
 
   // Poster upload is authenticated, validates real image bytes, and uploads to Cloudinary.
   const uploads = stubPosterUpload(t);

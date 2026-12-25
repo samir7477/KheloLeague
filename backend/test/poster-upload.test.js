@@ -17,6 +17,7 @@ const { default: User } = await import("../src/models/User.js");
 const {
   MAX_IMAGE_BYTES,
   MAX_POSTER_BYTES,
+  cleanupUnreferencedEventPoster,
   cleanupUnreferencedImage,
   saveEventPoster,
   saveProfileImage,
@@ -231,6 +232,34 @@ test("cleanup only deletes unreferenced managed images and tolerates failures", 
     await cleanupUnreferencedImage("khelo-league/event-poster-destroy-fails"),
     false,
   );
+});
+
+test("legacy poster cleanup safely ignores missing files and path traversal", async (t) => {
+  const originalEventExists = Event.exists;
+  Event.exists = async () => null;
+  t.after(() => {
+    Event.exists = originalEventExists;
+  });
+
+  assert.equal(
+    await cleanupUnreferencedEventPoster({
+      posterUrl: "/uploads/events/does-not-exist.png",
+    }),
+    false,
+  );
+  assert.equal(
+    await cleanupUnreferencedEventPoster({
+      posterUrl: "/uploads/events/../../package.json",
+    }),
+    false,
+  );
+  assert.equal(
+    await cleanupUnreferencedEventPoster({
+      posterUrl: "https://example.com/poster.jpg",
+    }),
+    false,
+  );
+  assert.equal(await cleanupUnreferencedEventPoster({}), false);
 });
 
 test("uploads fail clearly when Cloudinary credentials are missing", async () => {
