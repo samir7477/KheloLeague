@@ -8,7 +8,7 @@ import StatusBadge from "./StatusBadge";
 export default function EventDay({ event }) {
   if (!event) return null;
 
-  const { id, title, eventDate, venueName, villageTownCity, posterUrl, approvalStatus } =
+  const { id, title, eventDate, venueName, villageTownCity, posterUrl, publishingStatus } =
     event;
 
   return (
@@ -50,7 +50,7 @@ export default function EventDay({ event }) {
           <div className="mt-8 rounded-2xl border border-white/10 bg-white/5 p-5 backdrop-blur-sm sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h3 className="text-xl font-semibold text-white">{title}</h3>
-              <StatusBadge status={approvalStatus} onDark />
+              <StatusBadge status={publishingStatus} onDark />
             </div>
 
             <dl className="mt-4 flex flex-col gap-3 text-sm text-white/80 sm:flex-row sm:flex-wrap sm:gap-x-6">

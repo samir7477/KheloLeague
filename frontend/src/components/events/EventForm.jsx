@@ -205,26 +205,24 @@ export default function EventForm({
         <span className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-success-tint text-success">
           <CheckCircle2 className="size-7" aria-hidden="true" />
         </span>
-        <span className="mt-5 inline-flex items-center gap-2 rounded-full bg-orange-tint px-3 py-1 text-xs font-semibold uppercase tracking-wider text-midnight">
-          Pending Approval
+        <span className="mt-5 inline-flex items-center gap-2 rounded-full bg-success-tint px-3 py-1 text-xs font-semibold uppercase tracking-wider text-success">
+          Published
         </span>
         <h2 className="mt-4 text-2xl font-bold tracking-tight text-midnight sm:text-3xl">
-          Event submitted successfully!
+          Event published successfully!
         </h2>
         <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-muted">
-          <span className="font-semibold text-midnight">{createdEvent.title}</span> has been
-          saved with pending approval status. It will become publicly visible only after an
-          admin approves it.
+          <span className="font-semibold text-midnight">{createdEvent.title}</span> is now live
+          on Khelo League and visible to everyone.
         </p>
 
         <FormAlert type="success" className="mt-6 text-left">
-          Your event has been received. Track its approval status anytime from your
-          dashboard.
+          Your event is live. You can view, edit, or delete it anytime from your dashboard.
         </FormAlert>
 
         <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row sm:flex-wrap">
           <Button href={`/events/${createdEvent.id}`} size="lg">
-            View Event Details
+            View Published Event
             <ArrowRight className="size-4" aria-hidden="true" />
           </Button>
           <Button href="/dashboard" variant="outline" size="lg">
@@ -568,10 +566,10 @@ export default function EventForm({
           {isSubmitting
             ? isEdit
               ? "Saving changes..."
-              : "Submitting event..."
+              : "Publishing event..."
             : isEdit
               ? "Save changes"
-              : "Submit event for approval"}
+              : "Publish event"}
         </Button>
       </div>
     </form>

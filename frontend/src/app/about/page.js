@@ -26,13 +26,13 @@ const pillars = [
     icon: CalendarDays,
     title: "Simple event discovery",
     description:
-      "Browse approved events in one place, search by name or location, and open full details including venue, date, time and organiser contact.",
+      "Browse published events in one place, search by name or location, and open full details including venue, date, time and organiser contact.",
   },
   {
     icon: ClipboardCheck,
     title: "Fair and moderated listings",
     description:
-      "Every submitted event is reviewed by an admin before it appears publicly, helping keep listings accurate and appropriate for everyone.",
+      "Events go live right away, while admins can hide inappropriate listings and review community reports to help keep the platform safe.",
   },
 ];
 
@@ -47,9 +47,9 @@ const steps = [
       "Add event details, an optional poster, venue information and a contact number from your dashboard.",
   },
   {
-    title: "Get approved and discovered",
+    title: "Publish and get discovered",
     description:
-      "Once approved, your event appears on the home page for the community to find and share.",
+      "Your event appears on the home page right away for the community to find and share.",
   },
 ];
 

@@ -318,7 +318,7 @@ export default function AdminReportsContent() {
                             {event.title}
                           </h3>
                           <div className="flex flex-wrap gap-1.5">
-                            <StatusBadge status={event.approvalStatus} />
+                            <StatusBadge status={event.publishingStatus} />
                             {event.lifecycleStatus ? (
                               <StatusBadge status={event.lifecycleStatus} />
                             ) : null}
@@ -338,9 +338,9 @@ export default function AdminReportsContent() {
                           <Button href={`/events/${event.id}`} variant="outline" size="sm">
                             View Event
                           </Button>
-                          {event.approvalStatus !== "approved" ? (
-                            <Button href="/admin/events" variant="ghost" size="sm">
-                              Moderate Events
+                          {event.publishingStatus !== "published" ? (
+                            <Button href="/admin/events/hidden" variant="ghost" size="sm">
+                              Review Hidden Events
                             </Button>
                           ) : null}
                         </div>

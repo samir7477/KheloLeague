@@ -1,18 +1,13 @@
 import { cn } from "@/utils/cn";
 
 const statusStyles = {
-  pending: {
-    label: "Pending approval",
-    badge: "bg-orange-tint text-midnight",
-    dot: "bg-orange",
-  },
-  approved: {
-    label: "Approved",
+  published: {
+    label: "Published",
     badge: "bg-success-tint text-success",
     dot: "bg-success",
   },
-  rejected: {
-    label: "Rejected",
+  hidden: {
+    label: "Hidden by admin",
     badge: "bg-danger-tint text-danger",
     dot: "bg-danger",
   },
@@ -33,7 +28,11 @@ const statusStyles = {
   },
 };
 
-const fallbackStyles = statusStyles.pending;
+const fallbackStyles = {
+  label: "Status",
+  badge: "bg-light text-muted",
+  dot: "bg-muted",
+};
 
 export default function StatusBadge({ status, onDark = false, className }) {
   const normalized = String(status ?? "").toLowerCase();

@@ -3,9 +3,9 @@ import { reportEvent as reportEventService } from "../services/report.service.js
 import {
   createEvent as createEventService,
   deleteEvent as deleteEventService,
-  getApprovedEvents,
   getCurrentUserEvents,
   getEventById,
+  getPublishedEvents,
   updateEvent as updateEventService,
 } from "../services/event.service.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
@@ -14,8 +14,8 @@ function currentUserId(req) {
   return req.user?._id ?? req.user?.id;
 }
 
-export const listApprovedEvents = asyncHandler(async (req, res) => {
-  const events = await getApprovedEvents(req.query);
+export const listPublishedEvents = asyncHandler(async (req, res) => {
+  const events = await getPublishedEvents(req.query);
 
   res.status(200).json({
     success: true,
@@ -39,7 +39,7 @@ export const createEvent = asyncHandler(async (req, res) => {
 
   res.status(201).json({
     success: true,
-    message: "Event created successfully. It is pending approval.",
+    message: "Event published successfully.",
     event,
   });
 });

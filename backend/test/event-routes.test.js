@@ -129,10 +129,82 @@ function makeEvent(overrides = {}) {
     entryFee: overrides.entryFee ?? 250,
     organiserName: overrides.organiserName ?? "Pune Sports Club",
     contactNumber: overrides.contactNumber ?? "+91 98765 43210",
-    approvalStatus: overrides.approvalStatus ?? "approved",
+    publishingStatus: overrides.publishingStatus ?? "published",
     createdAt: overrides.createdAt ?? now,
     updatedAt: overrides.updatedAt ?? now,
   };
+}
+
+function makeLegacyEvent(approvalStatus, overrides = {}) {
+  const event = makeEvent(overrides);
+  delete event.publishingStatus;
+  event.approvalStatus = approvalStatus;
+  return event;
+}
+
+function matchesFilterValue(value, condition) {
+  if (condition === undefined) return true;
+  if (condition instanceof RegExp) return condition.test(String(value ?? ""));
+  if (
+    condition &&
+    typeof condition === "object" &&
+    !(condition instanceof Date) &&
+    !Array.isArray(condition)
+  ) {
+    if (condition.$exists === false) return value === undefined;
+    if (condition.$exists === true) return value !== undefined;
+    if ("$ne" in condition) return value !== condition.$ne;
+    if ("$in" in condition) {
+      return condition.$in.map(String).includes(String(value));
+    }
+    if ("$gte" in condition) {
+      if (value === undefined || value === null) return false;
+      return new Date(value).getTime() >= new Date(condition.$gte).getTime();
+    }
+    if (condition.$regex) {
+      const expected = String(condition.$regex).replace(/^\^|\$$/g, "").replace(/\\/g, "");
+      return String(value ?? "").toLowerCase() === expected.toLowerCase();
+    }
+  }
+  return value === condition;
+}
+
+function matchesEventFilter(event, filter = {}) {
+  for (const [key, condition] of Object.entries(filter ?? {})) {
+    if (key === "$or") {
+      if (!condition.some((clause) => matchesEventFilter(event, clause))) {
+        return false;
+      }
+      continue;
+    }
+    if (key === "$and") {
+      if (!condition.every((clause) => matchesEventFilter(event, clause))) {
+        return false;
+      }
+      continue;
+    }
+    if (key === "$text") {
+      const needle = String(condition.$search ?? "").toLowerCase();
+      const haystack = [
+        event.title,
+        event.description,
+        event.venueName,
+        event.villageTownCity,
+        event.district,
+        event.state,
+      ]
+        .join(" ")
+        .toLowerCase();
+      if (!haystack.includes(needle)) return false;
+      continue;
+    }
+    if (key === "userId" || key === "_id") {
+      if (String(event[key]) !== String(condition)) return false;
+      continue;
+    }
+    if (!matchesFilterValue(event[key], condition)) return false;
+  }
+  return true;
 }
 
 const validEventPayload = {
@@ -167,23 +239,22 @@ test("event API routes enforce validation, authentication, ownership, and visibi
         title: "Khelo League Summer Cup",
         state: "Maharashtra",
         district: "Pune",
-        approvalStatus: "approved",
+        publishingStatus: "published",
       }),
       makeEvent({
         _id: "507f1f77bcf86cd799439102",
         userId: ownerId,
-        title: "Owner Pending Event",
+        title: "Owner Hidden Event",
         state: "Maharashtra",
         district: "Satara",
-        approvalStatus: "pending",
+        publishingStatus: "hidden",
       }),
-      makeEvent({
+      makeLegacyEvent("rejected", {
         _id: "507f1f77bcf86cd799439103",
         userId: otherId,
-        title: "Other Rejected Event",
+        title: "Other Legacy Rejected Event",
         state: "Delhi",
         district: "New Delhi",
-        approvalStatus: "rejected",
       }),
       makeEvent({
         _id: "507f1f77bcf86cd799439104",
@@ -191,7 +262,28 @@ test("event API routes enforce validation, authentication, ownership, and visibi
         title: "Delhi Badminton Open",
         state: "Delhi",
         district: "New Delhi",
-        approvalStatus: "approved",
+        publishingStatus: "published",
+      }),
+      makeLegacyEvent("pending", {
+        _id: "507f1f77bcf86cd799439105",
+        userId: ownerId,
+        title: "Legacy Pending Event",
+        state: "Maharashtra",
+        district: "Pune",
+      }),
+      makeLegacyEvent("approved", {
+        _id: "507f1f77bcf86cd799439106",
+        userId: ownerId,
+        title: "Legacy Approved Event",
+        state: "Maharashtra",
+        district: "Pune",
+      }),
+      makeEvent({
+        _id: "507f1f77bcf86cd799439107",
+        userId: ownerId,
+        title: "Expired Old Event",
+        eventDate: new Date("2020-01-01T00:00:00.000Z"),
+        publishingStatus: "published",
       }),
     ],
     created: [],
@@ -228,41 +320,7 @@ test("event API routes enforce validation, authentication, ownership, and visibi
         return this;
       },
       async lean() {
-        return state.events.filter((event) => {
-          if (filter.userId && String(event.userId) !== String(filter.userId)) {
-            return false;
-          }
-          if (filter.approvalStatus && event.approvalStatus !== filter.approvalStatus) {
-            return false;
-          }
-          if (filter.eventDate?.$gte) {
-            const cutoff = new Date(filter.eventDate.$gte).getTime();
-            if (new Date(event.eventDate).getTime() < cutoff) return false;
-          }
-          for (const field of ["state", "district", "villageTownCity"]) {
-            const regex = filter[field]?.$regex;
-            if (!regex) continue;
-            const expected = regex.slice(1, -1).replace(/\\/g, "");
-            if (String(event[field]).toLowerCase() !== expected.toLowerCase()) {
-              return false;
-            }
-          }
-          if (filter.$text?.$search) {
-            const needle = filter.$text.$search.toLowerCase();
-            const haystack = [
-              event.title,
-              event.description,
-              event.venueName,
-              event.villageTownCity,
-              event.district,
-              event.state,
-            ]
-              .join(" ")
-              .toLowerCase();
-            if (!haystack.includes(needle)) return false;
-          }
-          return true;
-        });
+        return state.events.filter((event) => matchesEventFilter(event, filter));
       },
     };
   };
@@ -328,20 +386,37 @@ test("event API routes enforce validation, authentication, ownership, and visibi
     return { status: response.status, data: await response.json().catch(() => null) };
   }
 
-  // Public listing only returns approved events.
+  // Public listing returns published events plus legacy pending/approved events
+  // that are treated as published, but never hidden or legacy rejected events.
   const publicList = await api("/events");
   assert.equal(publicList.status, 200);
   assert.equal(publicList.data.success, true);
-  assert.equal(publicList.data.count, 2);
+  assert.equal(publicList.data.count, 4);
   assert.deepEqual(
-    publicList.data.events.map((event) => event.approvalStatus),
-    ["approved", "approved"],
+    publicList.data.events.map((event) => event.publishingStatus),
+    ["published", "published", "published", "published"],
   );
   assert.equal(
-    publicList.data.events.some((event) => event.approvalStatus === "pending"),
+    publicList.data.events.some((event) => event.id === "507f1f77bcf86cd799439102"),
     false,
   );
-  assert.equal(state.queries.at(-1).filter.approvalStatus, "approved");
+  assert.equal(
+    publicList.data.events.some((event) => event.id === "507f1f77bcf86cd799439103"),
+    false,
+  );
+  for (const legacyId of [
+    "507f1f77bcf86cd799439105",
+    "507f1f77bcf86cd799439106",
+  ]) {
+    assert.equal(
+      publicList.data.events.some((event) => event.id === legacyId),
+      true,
+      `legacy event ${legacyId} should be published`,
+    );
+  }
+  assert.equal("approvalStatus" in publicList.data.events[0], false);
+  assert.ok(state.queries.at(-1).filter.$or);
+  assert.ok(state.queries.at(-1).filter.eventDate.$gte instanceof Date);
 
   // Public filters are passed to the database query.
   const filtered = await api("/events?state=Delhi&district=New%20Delhi");
@@ -387,7 +462,8 @@ test("event API routes enforce validation, authentication, ownership, and visibi
     token: ownerToken,
     body: {
       ...validEventPayload,
-      approvalStatus: "approved",
+      approvalStatus: "rejected",
+      publishingStatus: "hidden",
       userId: otherId,
       eventType: "Tournament",
       category: "Sports",
@@ -397,8 +473,10 @@ test("event API routes enforce validation, authentication, ownership, and visibi
   });
   assert.equal(created.status, 201);
   assert.equal(created.data.success, true);
+  assert.equal(created.data.message, "Event published successfully.");
   assert.equal(created.data.event.userId, ownerId);
-  assert.equal(created.data.event.approvalStatus, "pending");
+  assert.equal(created.data.event.publishingStatus, "published");
+  assert.equal("approvalStatus" in created.data.event, false);
   assert.equal(created.data.event.title, validEventPayload.title);
   for (const forbidden of [
     "eventType",
@@ -408,40 +486,77 @@ test("event API routes enforce validation, authentication, ownership, and visibi
   ]) {
     assert.equal(forbidden in created.data.event, false);
   }
-  assert.equal(state.created[0].approvalStatus, "pending");
+  assert.equal(state.created[0].publishingStatus, "published");
+  assert.equal("approvalStatus" in state.created[0], false);
   assert.equal("eventType" in state.created[0], false);
   assert.equal("registrationLink" in state.created[0], false);
 
   const createdId = created.data.event.id;
 
+  // A newly posted event is immediately visible on the public listing.
+  const publicAfterCreate = await api("/events");
+  assert.equal(publicAfterCreate.status, 200);
+  assert.equal(publicAfterCreate.data.count, 5);
+  assert.equal(
+    publicAfterCreate.data.events.some((event) => event.id === createdId),
+    true,
+  );
+
   // Visibility of individual events.
-  const publicApproved = await api("/events/507f1f77bcf86cd799439101");
-  assert.equal(publicApproved.status, 200);
-  assert.equal(publicApproved.data.event.title, "Khelo League Summer Cup");
+  const publicPublished = await api("/events/507f1f77bcf86cd799439101");
+  assert.equal(publicPublished.status, 200);
+  assert.equal(publicPublished.data.event.title, "Khelo League Summer Cup");
+  assert.equal(publicPublished.data.event.publishingStatus, "published");
 
-  const publicPending = await api("/events/507f1f77bcf86cd799439102");
-  assert.equal(publicPending.status, 404);
+  const publicHidden = await api("/events/507f1f77bcf86cd799439102");
+  assert.equal(publicHidden.status, 404);
 
-  const ownerPending = await api("/events/507f1f77bcf86cd799439102", {
+  const ownerHidden = await api("/events/507f1f77bcf86cd799439102", {
     token: ownerToken,
   });
-  assert.equal(ownerPending.status, 200);
-  assert.equal(ownerPending.data.event.approvalStatus, "pending");
+  assert.equal(ownerHidden.status, 200);
+  assert.equal(ownerHidden.data.event.publishingStatus, "hidden");
 
-  const otherPending = await api("/events/507f1f77bcf86cd799439102", {
+  const otherHidden = await api("/events/507f1f77bcf86cd799439102", {
     token: otherToken,
   });
-  assert.equal(otherPending.status, 404);
+  assert.equal(otherHidden.status, 404);
 
-  const adminPending = await api("/events/507f1f77bcf86cd799439102", {
+  const adminHidden = await api("/events/507f1f77bcf86cd799439102", {
     token: adminToken,
   });
-  assert.equal(adminPending.status, 200);
+  assert.equal(adminHidden.status, 200);
+  assert.equal(adminHidden.data.event.publishingStatus, "hidden");
 
-  const rejectedOther = await api("/events/507f1f77bcf86cd799439103", {
-    token: ownerToken,
+  // Legacy pending and approved records resolve to published, while legacy
+  // rejected records stay hidden from visitors and visible to owner/admin.
+  const legacyPendingPublic = await api("/events/507f1f77bcf86cd799439105");
+  assert.equal(legacyPendingPublic.status, 200);
+  assert.equal(legacyPendingPublic.data.event.publishingStatus, "published");
+
+  const legacyApprovedPublic = await api("/events/507f1f77bcf86cd799439106");
+  assert.equal(legacyApprovedPublic.status, 200);
+  assert.equal(legacyApprovedPublic.data.event.publishingStatus, "published");
+
+  const legacyRejectedPublic = await api("/events/507f1f77bcf86cd799439103");
+  assert.equal(legacyRejectedPublic.status, 404);
+
+  const legacyRejectedOtherVisitor = await api(
+    "/events/507f1f77bcf86cd799439103",
+    { token: ownerToken },
+  );
+  assert.equal(legacyRejectedOtherVisitor.status, 404);
+
+  const legacyRejectedOwner = await api("/events/507f1f77bcf86cd799439103", {
+    token: otherToken,
   });
-  assert.equal(rejectedOther.status, 404);
+  assert.equal(legacyRejectedOwner.status, 200);
+  assert.equal(legacyRejectedOwner.data.event.publishingStatus, "hidden");
+
+  const legacyRejectedAdmin = await api("/events/507f1f77bcf86cd799439103", {
+    token: adminToken,
+  });
+  assert.equal(legacyRejectedAdmin.status, 200);
 
   const invalidId = await api("/events/not-an-event-id");
   assert.equal(invalidId.status, 400);
@@ -452,36 +567,46 @@ test("event API routes enforce validation, authentication, ownership, and visibi
 
   const ownerMine = await api("/events/my-events", { token: ownerToken });
   assert.equal(ownerMine.status, 200);
-  assert.equal(ownerMine.data.count, 3);
+  assert.equal(ownerMine.data.count, 5);
   assert.equal(
     ownerMine.data.events.every((event) => event.userId === ownerId),
     true,
   );
   assert.deepEqual(
-    new Set(ownerMine.data.events.map((event) => event.approvalStatus)),
-    new Set(["approved", "pending"]),
+    new Set(ownerMine.data.events.map((event) => event.publishingStatus)),
+    new Set(["published", "hidden"]),
   );
 
-  const pendingMine = await api(
-    "/events/my-events?approvalStatus=pending",
+  const hiddenMine = await api(
+    "/events/my-events?publishingStatus=hidden",
     { token: ownerToken },
   );
-  assert.equal(pendingMine.status, 200);
-  assert.equal(pendingMine.data.count, 2);
+  assert.equal(hiddenMine.status, 200);
+  assert.equal(hiddenMine.data.count, 1);
+  assert.equal(hiddenMine.data.events[0].id, "507f1f77bcf86cd799439102");
+
+  const publishedMine = await api(
+    "/events/my-events?publishingStatus=published",
+    { token: ownerToken },
+  );
+  assert.equal(publishedMine.status, 200);
+  assert.equal(publishedMine.data.count, 4);
   assert.equal(
-    pendingMine.data.events.every((event) => event.approvalStatus === "pending"),
+    publishedMine.data.events.every(
+      (event) => event.publishingStatus === "published",
+    ),
     true,
   );
 
   const badStatusMine = await api(
-    "/events/my-events?approvalStatus=deleted",
+    "/events/my-events?publishingStatus=deleted",
     { token: ownerToken },
   );
   assert.equal(badStatusMine.status, 422);
 
   const mineAlias = await api("/events/mine", { token: ownerToken });
   assert.equal(mineAlias.status, 200);
-  assert.equal(mineAlias.data.count, 3);
+  assert.equal(mineAlias.data.count, 5);
 
   // Update/delete protection and server-managed fields.
   const unauthenticatedUpdate = await api(
@@ -509,7 +634,11 @@ test("event API routes enforce validation, authentication, ownership, and visibi
   const forbiddenOnlyUpdate = await api("/events/507f1f77bcf86cd799439102", {
     method: "PATCH",
     token: ownerToken,
-    body: { approvalStatus: "approved", eventType: "Tournament" },
+    body: {
+      publishingStatus: "published",
+      approvalStatus: "approved",
+      eventType: "Tournament",
+    },
   });
   assert.equal(forbiddenOnlyUpdate.status, 422);
   assert.ok(forbiddenOnlyUpdate.data.errors._form);
@@ -518,19 +647,20 @@ test("event API routes enforce validation, authentication, ownership, and visibi
     method: "PATCH",
     token: ownerToken,
     body: {
-      title: "Updated Pending Event",
+      title: "Updated Hidden Event",
       startTime: "17:30",
+      publishingStatus: "published",
       approvalStatus: "approved",
       eventType: "Tournament",
     },
   });
   assert.equal(ownerUpdate.status, 200);
-  assert.equal(ownerUpdate.data.event.title, "Updated Pending Event");
+  assert.equal(ownerUpdate.data.event.title, "Updated Hidden Event");
   assert.equal(ownerUpdate.data.event.startTime, "17:30");
-  assert.equal(ownerUpdate.data.event.approvalStatus, "pending");
+  assert.equal(ownerUpdate.data.event.publishingStatus, "hidden");
   assert.equal(state.updated.length, 1);
   assert.deepEqual(state.updated[0].update.$set, {
-    title: "Updated Pending Event",
+    title: "Updated Hidden Event",
     startTime: "17:30",
   });
 
@@ -568,27 +698,23 @@ test("event API routes enforce validation, authentication, ownership, and visibi
   });
   assert.equal(afterDelete.status, 404);
 
-  // Newly created event can still be fetched by its owner while pending.
+  // Newly created event is immediately viewable by everyone.
   const ownerCreated = await api(`/events/${createdId}`, { token: ownerToken });
   assert.equal(ownerCreated.status, 200);
   assert.equal(ownerCreated.data.event.id, createdId);
+  assert.equal(ownerCreated.data.event.publishingStatus, "published");
 
-  // Events past their 15-day Ended period are hidden immediately and cannot be
+  const publicCreated = await api(`/events/${createdId}`);
+  assert.equal(publicCreated.status, 200);
+  assert.equal(publicCreated.data.event.id, createdId);
+
+  // Events past their 3-day Ended period are hidden immediately and cannot be
   // viewed, edited, reported, or deleted through the normal event APIs.
-  const expiredEventId = "507f1f77bcf86cd799439105";
-  state.events.push(
-    makeEvent({
-      _id: expiredEventId,
-      userId: ownerId,
-      title: "Expired Old Event",
-      eventDate: new Date("2020-01-01T00:00:00.000Z"),
-      approvalStatus: "approved",
-    }),
-  );
+  const expiredEventId = "507f1f77bcf86cd799439107";
 
   const publicWithoutExpired = await api("/events");
   assert.equal(publicWithoutExpired.status, 200);
-  assert.equal(publicWithoutExpired.data.count, 2);
+  assert.equal(publicWithoutExpired.data.count, 5);
   assert.equal(
     publicWithoutExpired.data.events.some((event) => event.id === expiredEventId),
     false,
@@ -597,6 +723,7 @@ test("event API routes enforce validation, authentication, ownership, and visibi
 
   const mineWithoutExpired = await api("/events/my-events", { token: ownerToken });
   assert.equal(mineWithoutExpired.status, 200);
+  assert.equal(mineWithoutExpired.data.count, 4);
   assert.equal(
     mineWithoutExpired.data.events.some((event) => event.id === expiredEventId),
     false,

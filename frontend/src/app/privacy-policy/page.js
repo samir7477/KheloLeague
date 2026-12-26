@@ -15,7 +15,7 @@ const sections = [
   },
   {
     title: "How we use your information",
-    body: "We use your account information to provide sign-in, email verification, profile management and access to your dashboard. Event details and poster images are used to display approved events to visitors. Contact details on an event are shown publicly so people can reach the organiser. We also use information to moderate submissions, review reports and keep the platform secure.",
+    body: "We use your account information to provide sign-in, email verification, profile management and access to your dashboard. Event details and poster images are used to display published events to visitors. Contact details on an event are shown publicly so people can reach the organiser. We also use information to moderate submissions, review reports and keep the platform secure.",
   },
   {
     title: "Cookies and authentication",
@@ -27,11 +27,11 @@ const sections = [
   },
   {
     title: "Public visibility",
-    body: "Approved events are publicly visible. This includes the event details and the organiser name and contact number you provide. Your email address, password, account role and private upload references are not shown on public event pages.",
+    body: "Published events are publicly visible. This includes the event details and the organiser name and contact number you provide. Your email address, password, account role and private upload references are not shown on public event pages.",
   },
   {
     title: "Data retention and deletion",
-    body: "Events are available for their lifecycle window and are automatically removed after 15 calendar days from the event date, together with associated posters that are no longer referenced. You can delete events you own from your dashboard at any time. You can also update your profile details and remove your profile picture from profile settings.",
+    body: "Events remain listed through the event date and the next 3 complete calendar days, and are automatically removed on the 4th calendar day after the event date, together with associated posters that are no longer referenced. You can delete events you own from your dashboard at any time. You can also update your profile details and remove your profile picture from profile settings.",
   },
   {
     title: "Security",

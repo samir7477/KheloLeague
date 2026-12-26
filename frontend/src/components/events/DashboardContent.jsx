@@ -24,14 +24,13 @@ import { useAuth } from "@/hooks/useAuth";
 import { getMyEvents } from "@/services/events.service";
 import { cn } from "@/utils/cn";
 
-const APPROVAL_FILTERS = ["pending", "approved", "rejected"];
+const PUBLISHING_FILTERS = ["published", "hidden"];
 const LIFECYCLE_FILTERS = ["upcoming", "event_day", "ended"];
 
 const EVENT_FILTERS = [
   { key: "all", label: "All Events" },
-  { key: "pending", label: "Pending" },
-  { key: "approved", label: "Approved" },
-  { key: "rejected", label: "Rejected" },
+  { key: "published", label: "Published" },
+  { key: "hidden", label: "Hidden" },
   { key: "upcoming", label: "Upcoming" },
   { key: "event_day", label: "Event Day" },
   { key: "ended", label: "Ended" },
@@ -42,15 +41,11 @@ const STAT_STYLES = {
     icon: CalendarDays,
     iconClass: "bg-blue-tint text-blue-hover",
   },
-  pending: {
-    icon: Clock,
-    iconClass: "bg-orange-tint text-midnight",
-  },
-  approved: {
+  published: {
     icon: CheckCircle2,
     iconClass: "bg-success-tint text-success",
   },
-  rejected: {
+  hidden: {
     icon: XCircle,
     iconClass: "bg-danger-tint text-danger",
   },
@@ -107,8 +102,8 @@ function LoadingCards() {
 
 function matchesFilter(event, filterKey) {
   if (filterKey === "all") return true;
-  if (APPROVAL_FILTERS.includes(filterKey)) {
-    return event.approvalStatus === filterKey;
+  if (PUBLISHING_FILTERS.includes(filterKey)) {
+    return event.publishingStatus === filterKey;
   }
   if (LIFECYCLE_FILTERS.includes(filterKey)) {
     return event.lifecycleStatus === filterKey;
@@ -151,9 +146,8 @@ export default function DashboardContent() {
   const counts = events.reduce(
     (totals, event) => {
       totals.total += 1;
-      if (event.approvalStatus === "pending") totals.pending += 1;
-      if (event.approvalStatus === "approved") totals.approved += 1;
-      if (event.approvalStatus === "rejected") totals.rejected += 1;
+      if (event.publishingStatus === "published") totals.published += 1;
+      if (event.publishingStatus === "hidden") totals.hidden += 1;
       if (event.lifecycleStatus === "upcoming") totals.upcoming += 1;
       if (event.lifecycleStatus === "event_day") totals.event_day += 1;
       if (event.lifecycleStatus === "ended") totals.ended += 1;
@@ -161,9 +155,8 @@ export default function DashboardContent() {
     },
     {
       total: 0,
-      pending: 0,
-      approved: 0,
-      rejected: 0,
+      published: 0,
+      hidden: 0,
       upcoming: 0,
       event_day: 0,
       ended: 0,
@@ -209,7 +202,7 @@ export default function DashboardContent() {
               Welcome{user?.fullName ? `, ${user.fullName}` : ""}
             </h1>
             <p className="mt-3 max-w-2xl text-sm leading-6 text-white/75 sm:text-base sm:leading-7">
-              Post events, track approval and event-day statuses, edit your listings, and keep
+              Post events, track publishing and event-day statuses, edit your listings, and keep
               your Khelo League profile up to date.
             </p>
 
@@ -234,17 +227,18 @@ export default function DashboardContent() {
         {notice ? <FormAlert type="success">{notice}</FormAlert> : null}
         {error ? <FormAlert type="error">{error}</FormAlert> : null}
 
-        <section aria-labelledby="approval-overview-heading">
+        <section aria-labelledby="publishing-overview-heading">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2
-                id="approval-overview-heading"
+                id="publishing-overview-heading"
                 className="text-xl font-bold tracking-tight text-midnight"
               >
-                Approval overview
+                Publishing overview
               </h2>
               <p className="mt-1 text-sm text-muted">
-                Track whether your submitted events are pending, approved, or rejected.
+                New events are published immediately. Admins can hide listings that break the
+                rules.
               </p>
             </div>
             <Button
@@ -263,11 +257,10 @@ export default function DashboardContent() {
             </Button>
           </div>
 
-          <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="mt-4 grid gap-4 sm:grid-cols-3">
             <MetricCard label="Total events" value={counts.total} tone="total" />
-            <MetricCard label="Pending" value={counts.pending} tone="pending" />
-            <MetricCard label="Approved" value={counts.approved} tone="approved" />
-            <MetricCard label="Rejected" value={counts.rejected} tone="rejected" />
+            <MetricCard label="Published" value={counts.published} tone="published" />
+            <MetricCard label="Hidden" value={counts.hidden} tone="hidden" />
           </div>
         </section>
 
@@ -305,8 +298,8 @@ export default function DashboardContent() {
                 My Posted Events
               </h2>
               <p className="mt-1 text-sm leading-6 text-muted">
-                Pending and rejected events stay private until an admin approves them. Edit or
-                delete any event you posted.
+                New events are published immediately. Admin-hidden events stay visible only to
+                you. Edit or delete any event you posted.
               </p>
             </div>
             <Button href="/events/new" size="sm">
@@ -362,8 +355,8 @@ export default function DashboardContent() {
                 You haven&apos;t posted any events yet
               </h3>
               <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted">
-                Share your first event with the Khelo League community. It will be reviewed by
-                an admin before appearing publicly.
+                Share your first event with the Khelo League community. It will be published
+                immediately and appear publicly.
               </p>
               <Button href="/events/new" className="mt-6">
                 <CalendarPlus className="size-4" aria-hidden="true" />
@@ -379,7 +372,7 @@ export default function DashboardContent() {
                 No events match this filter
               </h3>
               <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted">
-                Try another approval or timeline status to see more of your posted events.
+                Try another publishing or timeline status to see more of your posted events.
               </p>
               <Button
                 type="button"

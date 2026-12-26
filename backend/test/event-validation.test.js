@@ -245,6 +245,7 @@ test("event validation ignores forbidden and server-managed fields on create", (
     endTime: "18:00",
     registrationLink: "https://example.com/register",
     approvalStatus: "approved",
+    publishingStatus: "hidden",
     userId: "507f1f77bcf86cd799439011",
   });
 
@@ -255,16 +256,32 @@ test("event validation ignores forbidden and server-managed fields on create", (
     "endTime",
     "registrationLink",
     "approvalStatus",
+    "publishingStatus",
     "userId",
   ]) {
     assert.equal(forbidden in values, false, `${forbidden} must not be accepted`);
   }
 });
 
+test("event validation strips unsafe control characters and normalizes whitespace", () => {
+  const { values, errors } = validateEventInput({
+    ...validEvent,
+    title: "  Summer\u0000 Cup\u0007  ",
+    description: "Line one\u0001\r\n\r\n\r\nLine two  ",
+    venueName: "  Shivaji\t Ground  ",
+  });
+
+  assert.deepEqual(errors, {});
+  assert.equal(values.title, "Summer Cup");
+  assert.equal(values.description, "Line one\n\nLine two");
+  assert.equal(values.venueName, "Shivaji Ground");
+});
+
 test("event update validation only returns provided editable fields", () => {
   const { values, errors } = validateEventUpdateInput({
     title: "Updated title",
     approvalStatus: "approved",
+    publishingStatus: "hidden",
     eventType: "Tournament",
   });
 
@@ -290,6 +307,7 @@ test("event update validation only returns provided editable fields", () => {
 
   const noEditableFields = validateEventUpdateInput({
     approvalStatus: "approved",
+    publishingStatus: "hidden",
     eventType: "Tournament",
   });
   assert.match(noEditableFields.errors._form, /at least one editable/i);

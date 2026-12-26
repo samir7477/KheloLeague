@@ -1,5 +1,7 @@
-import ProtectedRoute from "@/components/auth/ProtectedRoute";
-
+/**
+ * Keep this layout renderable so Next.js can validate every protected page.
+ * Each page applies ProtectedRoute inside its own segment.
+ */
 export default function ProtectedLayout({ children }) {
-  return <ProtectedRoute>{children}</ProtectedRoute>;
+  return children;
 }

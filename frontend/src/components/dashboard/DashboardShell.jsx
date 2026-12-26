@@ -8,7 +8,6 @@ import {
   CalendarDays,
   CalendarPlus,
   CheckCircle2,
-  Clock,
   Flag,
   LayoutDashboard,
   ShieldCheck,
@@ -36,12 +35,6 @@ const USER_NAV = [
     icon: CalendarPlus,
   },
   {
-    key: "events",
-    href: "/dashboard#my-events",
-    label: "My Posted Events",
-    icon: CalendarDays,
-  },
-  {
     key: "profile",
     href: "/profile",
     label: "Profile Settings",
@@ -59,25 +52,19 @@ const ADMIN_NAV = [
   {
     key: "all-events",
     href: "/admin/events",
-    label: "All Submitted Events",
+    label: "All Events",
     icon: CalendarDays,
   },
   {
-    key: "pending",
-    href: "/admin/events/pending",
-    label: "Pending Approval",
-    icon: Clock,
-  },
-  {
-    key: "approved",
-    href: "/admin/events/approved",
-    label: "Approved Events",
+    key: "published",
+    href: "/admin/events/published",
+    label: "Published Events",
     icon: CheckCircle2,
   },
   {
-    key: "rejected",
-    href: "/admin/events/rejected",
-    label: "Rejected Events",
+    key: "hidden",
+    href: "/admin/events/hidden",
+    label: "Hidden Events",
     icon: XCircle,
   },
   {
@@ -98,9 +85,8 @@ function getAutoKey(variant, pathname) {
   if (variant === "admin") {
     if (pathname === "/admin") return "admin-overview";
     if (pathname === "/admin/events") return "all-events";
-    if (pathname === "/admin/events/pending") return "pending";
-    if (pathname === "/admin/events/approved") return "approved";
-    if (pathname === "/admin/events/rejected") return "rejected";
+    if (pathname === "/admin/events/published") return "published";
+    if (pathname === "/admin/events/hidden") return "hidden";
     if (pathname === "/admin/users") return "users";
     if (pathname === "/admin/reports") return "reports";
     return "admin-overview";
@@ -108,7 +94,6 @@ function getAutoKey(variant, pathname) {
 
   if (pathname === "/profile") return "profile";
   if (pathname === "/events/new") return "post";
-  if (pathname?.startsWith("/events/")) return "events";
   return "overview";
 }
 

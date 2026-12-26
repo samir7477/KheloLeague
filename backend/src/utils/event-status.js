@@ -6,9 +6,9 @@ export const EVENT_LIFECYCLE_STATUSES = Object.freeze({
   ENDED: "ended",
 });
 
-// An event stays visible as "Ended" for 15 calendar days after its event date
-// and becomes eligible for automatic deletion on day 16.
-export const EVENT_ENDED_DAYS = 15;
+// An event stays visible as "Ended" for the next 3 complete calendar days after
+// its event date and becomes eligible for automatic deletion on day 4.
+export const EVENT_ENDED_DAYS = 3;
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const DATE_ONLY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -187,7 +187,7 @@ export function getEventLifecycleInfo(
 
 /**
  * Derives an event's time-based lifecycle status from its event date and the
- * configured timezone. Returns null once the 15-day Ended period has passed
+ * configured timezone. Returns null once the 3-day Ended period has passed
  * and the event is due for automatic deletion.
  */
 export function getEventLifecycleStatus(
@@ -208,8 +208,8 @@ export function isEventExpired(
 
 /**
  * Returns the first event-date instant that is still active (not expired).
- * Events with eventDate before this cutoff are past their 15-day Ended period.
- * Example: on 31 January 2027 the cutoff is 16 January 2027, so an event on
+ * Events with eventDate before this cutoff are past their 3-day Ended period.
+ * Example: on 19 January 2027 the cutoff is 16 January 2027, so an event on
  * 15 January 2027 is expired while a 16 January 2027 event is still Ended.
  */
 export function getActiveEventDateCutoff(

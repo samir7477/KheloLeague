@@ -28,9 +28,9 @@ const faqs = [
       "Sign in and open Dashboard, then choose Post Event. Provide the event title, description, date, venue, location, organiser name and contact number. You can also upload an optional poster and add a start time, entry fee or map location.",
   },
   {
-    question: "Why is my event waiting for approval?",
+    question: "When does my event appear publicly?",
     answer:
-      "Every new event is reviewed by an admin before it appears publicly. You can track its status from your dashboard. Once approved, it becomes visible on the home page and can be discovered by visitors.",
+      "New events are published immediately and appear on the home page for visitors to discover. Admins can hide an event later if it breaks our rules, and you can see its status in your dashboard.",
   },
   {
     question: "How do I edit or delete my event?",
@@ -40,7 +40,7 @@ const faqs = [
   {
     question: "How long does an event stay listed?",
     answer:
-      "Events are shown while they are upcoming, on the event day, and for up to 15 calendar days afterwards. After that period they are automatically removed from the platform along with unreferenced poster images.",
+      "Events are shown while they are upcoming, on the event day, and for the next 3 complete calendar days afterwards. On the 4th calendar day after the event date they are automatically removed from the platform along with unreferenced poster images.",
   },
   {
     question: "What poster file types are supported?",
@@ -64,7 +64,7 @@ export default function HelpSupportPage() {
     <StaticPageShell
       eyebrow="Support"
       title="Help and Support"
-      description="Find quick answers about accounts, posting events, approvals and moderation. If you still need help, our team is only a message away."
+      description="Find quick answers about accounts, posting events, publishing and moderation. If you still need help, our team is only a message away."
       icon={CircleHelp}
     >
       <div className="grid gap-5 sm:grid-cols-3">
@@ -72,7 +72,7 @@ export default function HelpSupportPage() {
           <ShieldCheck className="size-5 text-blue" aria-hidden="true" />
           <h2 className="mt-3 text-sm font-semibold text-midnight">Safe listings</h2>
           <p className="mt-1.5 text-sm leading-6 text-muted">
-            Events are reviewed before going live and can be reported by the community.
+            Events are published immediately and can be reported by the community for admin review.
           </p>
         </Card>
         <Card padding="md" className="h-full">

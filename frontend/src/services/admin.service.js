@@ -28,11 +28,14 @@ export function getAdminEvents(params = {}) {
   });
 }
 
-export function updateAdminEventApproval(eventId, approvalStatus) {
-  return apiRequest(`/admin/events/${encodeURIComponent(eventId)}/approval`, {
-    method: "PATCH",
-    body: { approvalStatus },
-  });
+export function updateAdminEventPublishingStatus(eventId, publishingStatus) {
+  return apiRequest(
+    `/admin/events/${encodeURIComponent(eventId)}/publishing-status`,
+    {
+      method: "PATCH",
+      body: { publishingStatus },
+    },
+  );
 }
 
 export function deleteAdminEvent(eventId) {

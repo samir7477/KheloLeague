@@ -1,6 +1,6 @@
 import { env } from "../config/env.js";
 import Event from "../models/Event.js";
-import { cleanupUnreferencedEventPoster } from "../services/image-storage.service.js";
+import { cleanupUnreferencedEventPosterWithResult } from "../services/image-storage.service.js";
 import {
   getActiveEventDateCutoff,
   getZonedDateTimeParts,
@@ -127,12 +127,16 @@ async function executeCleanup({ now, timeZone, batchSize }) {
       stats.deleted += 1;
 
       if (deleted.posterPublicId || deleted.posterUrl) {
-        const cleaned = await cleanupUnreferencedEventPoster({
-          posterPublicId: deleted.posterPublicId,
-          posterUrl: deleted.posterUrl,
-        });
-        if (cleaned) stats.posterCleanupSucceeded += 1;
-        else stats.failedPosterCleanups += 1;
+        try {
+          const cleanup = await cleanupUnreferencedEventPosterWithResult({
+            posterPublicId: deleted.posterPublicId,
+            posterUrl: deleted.posterUrl,
+          });
+          if (cleanup.failed) stats.failedPosterCleanups += 1;
+          else if (cleanup.cleaned) stats.posterCleanupSucceeded += 1;
+        } catch {
+          stats.failedPosterCleanups += 1;
+        }
       }
     }
 
@@ -144,8 +148,9 @@ async function executeCleanup({ now, timeZone, batchSize }) {
 }
 
 /**
- * Permanently deletes events whose 15-day Ended period has passed and cleans
- * up their unreferenced posters. Only one cleanup run executes at a time.
+ * Permanently deletes events whose 3-day Ended period has passed (on the 4th
+ * calendar day after the event date) and cleans up their unreferenced posters.
+ * Only one cleanup run executes at a time.
  */
 export async function cleanupExpiredEvents({
   now = new Date(),
@@ -206,11 +211,24 @@ export function startEventCleanupScheduler({ logger = console } = {}) {
         (stats.deleted > 0 || stats.failedPosterCleanups > 0) &&
         typeof logger?.log === "function"
       ) {
-        logger.log(
-          `Automatic event cleanup deleted ${stats.deleted} expired event(s)` +
-            (stats.posterCleanupSucceeded > 0
-              ? ` and cleaned ${stats.posterCleanupSucceeded} poster(s).`
-              : "."),
+        const parts = [
+          `Automatic event cleanup deleted ${stats.deleted} expired event(s)`,
+        ];
+        if (stats.posterCleanupSucceeded > 0) {
+          parts.push(`cleaned ${stats.posterCleanupSucceeded} poster(s)`);
+        }
+        if (stats.failedPosterCleanups > 0) {
+          parts.push(`${stats.failedPosterCleanups} poster cleanup(s) failed`);
+        }
+        logger.log(`${parts.join("; ")}.`);
+      }
+      if (
+        !stats.skipped &&
+        stats.failedPosterCleanups > 0 &&
+        typeof logger?.error === "function"
+      ) {
+        logger.error(
+          `Automatic event cleanup could not remove ${stats.failedPosterCleanups} associated poster(s).`,
         );
       }
       return stats;

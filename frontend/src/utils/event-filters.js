@@ -7,7 +7,7 @@ export function hasActiveFilters({ query = "", location = "" } = {}) {
 }
 
 /**
- * Filters approved API events by search query and location text.
+ * Filters published API events by search query and location text.
  */
 export function filterEvents(events = [], { query = "", location = "" } = {}) {
   const normalizedQuery = normalize(query);

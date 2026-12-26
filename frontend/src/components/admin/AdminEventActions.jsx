@@ -5,7 +5,7 @@ import { CheckCircle2, Loader2, Trash2, XCircle } from "lucide-react";
 import Button from "@/components/ui/Button";
 import {
   deleteAdminEvent,
-  updateAdminEventApproval,
+  updateAdminEventPublishingStatus,
 } from "@/services/admin.service";
 
 export default function AdminEventActions({ event, onUpdated, onDeleted }) {
@@ -15,14 +15,17 @@ export default function AdminEventActions({ event, onUpdated, onDeleted }) {
 
   if (!event) return null;
 
-  const handleApproval = async (approvalStatus) => {
+  const handlePublishingStatus = async (publishingStatus) => {
     if (busyAction) return;
 
     setError("");
-    setBusyAction(approvalStatus);
+    setBusyAction(publishingStatus);
 
     try {
-      const data = await updateAdminEventApproval(event.id, approvalStatus);
+      const data = await updateAdminEventPublishingStatus(
+        event.id,
+        publishingStatus,
+      );
       onUpdated?.(data.event, data.message);
     } catch (updateError) {
       setError(updateError?.message ?? "Unable to update this event. Please try again.");
@@ -48,45 +51,45 @@ export default function AdminEventActions({ event, onUpdated, onDeleted }) {
     }
   };
 
+  const isPublished = event.publishingStatus === "published";
+
   return (
     <div className="space-y-2">
       <div className="grid gap-2">
-        {event.approvalStatus !== "approved" ? (
+        {!isPublished ? (
           <Button
             type="button"
             size="sm"
-            onClick={() => handleApproval("approved")}
+            onClick={() => handlePublishingStatus("published")}
             disabled={Boolean(busyAction)}
-            aria-label={`Approve Event ${event.title}`}
+            aria-label={`Publish Event ${event.title}`}
             className="w-full"
           >
-            {busyAction === "approved" ? (
+            {busyAction === "published" ? (
               <Loader2 className="size-4 animate-spin" aria-hidden="true" />
             ) : (
               <CheckCircle2 className="size-4" aria-hidden="true" />
             )}
-            {busyAction === "approved" ? "Approving..." : "Approve Event"}
+            {busyAction === "published" ? "Publishing..." : "Publish Event"}
           </Button>
-        ) : null}
-
-        {event.approvalStatus !== "rejected" ? (
+        ) : (
           <Button
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => handleApproval("rejected")}
+            onClick={() => handlePublishingStatus("hidden")}
             disabled={Boolean(busyAction)}
-            aria-label={`Reject Event ${event.title}`}
+            aria-label={`Hide Event ${event.title}`}
             className="w-full border-danger/30 text-danger hover:border-danger hover:bg-danger-tint hover:text-danger"
           >
-            {busyAction === "rejected" ? (
+            {busyAction === "hidden" ? (
               <Loader2 className="size-4 animate-spin" aria-hidden="true" />
             ) : (
               <XCircle className="size-4" aria-hidden="true" />
             )}
-            {busyAction === "rejected" ? "Rejecting..." : "Reject Event"}
+            {busyAction === "hidden" ? "Hiding..." : "Hide Event"}
           </Button>
-        ) : null}
+        )}
       </div>
 
       {!isConfirming ? (

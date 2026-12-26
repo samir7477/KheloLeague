@@ -1,3 +1,8 @@
+import {
+  sanitizeMultilineText,
+  sanitizeSingleLineText,
+} from "./sanitize-text.js";
+
 export const EVENT_MUTABLE_FIELDS = Object.freeze([
   "title",
   "description",
@@ -30,8 +35,10 @@ function readString(value) {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function requiredText(value, label, min, max, errors, field) {
-  const text = readString(value);
+function requiredText(value, label, min, max, errors, field, options = {}) {
+  const text = options.multiline
+    ? sanitizeMultilineText(value)
+    : sanitizeSingleLineText(value);
   if (!text) {
     errors[field] = `${label} is required.`;
     return null;
@@ -249,7 +256,7 @@ function parseMapLocation(value, errors) {
     return null;
   }
 
-  const raw = value.trim();
+  const raw = sanitizeSingleLineText(value);
   if (!raw) return null;
   if (raw.length > 500) {
     errors.mapLocation = "Map location must be 500 characters or fewer.";
@@ -293,7 +300,7 @@ function parseEntryFee(value, errors) {
 }
 
 function parseContactNumber(value, errors) {
-  const text = readString(value);
+  const text = sanitizeSingleLineText(value);
   if (!text) {
     errors.contactNumber = "Contact number is required.";
     return null;
@@ -327,6 +334,7 @@ function validateEventFields(body, options = {}) {
     5000,
     errors,
     "description",
+    { multiline: true },
   );
   values.eventDate = parseEventDate(body.eventDate, errors);
   values.startTime = parseStartTime(body.startTime, errors);

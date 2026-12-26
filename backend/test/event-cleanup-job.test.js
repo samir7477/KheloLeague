@@ -27,7 +27,7 @@ function makeEvent({
   eventDate,
   posterPublicId = null,
   posterUrl = null,
-  approvalStatus = "approved",
+  publishingStatus = "published",
   userId = OWNER_ID,
 }) {
   return {
@@ -44,7 +44,7 @@ function makeEvent({
     posterPublicId,
     organiserName: "Organiser",
     contactNumber: "+91 90000 00000",
-    approvalStatus,
+    publishingStatus,
   };
 }
 
@@ -148,7 +148,7 @@ function installMocks(t, { events = [], destroyFailures = [] } = {}) {
   return state;
 }
 
-test("cleanup deletes only events past the 15-day Ended window and handles posters safely", async (t) => {
+test("cleanup deletes only events past the 3-day Ended window and handles posters safely", async (t) => {
   const expiredPosterId = "khelo-league/event-poster-expired1";
   const sharedPosterId = "khelo-league/event-poster-shared";
   const state = installMocks(t, {
@@ -167,6 +167,8 @@ test("cleanup deletes only events past the 15-day Ended window and handles poste
       makeEvent({
         id: "expired-no-poster",
         eventDate: "2021-01-01",
+        // Admin-hidden events still expire and are cleaned up on day 4.
+        publishingStatus: "hidden",
       }),
       makeEvent({
         id: "expired-shared-poster",
@@ -174,28 +176,38 @@ test("cleanup deletes only events past the 15-day Ended window and handles poste
         posterPublicId: sharedPosterId,
         posterUrl: `https://res.cloudinary.com/test-cloud/image/upload/v1/${sharedPosterId}.jpg`,
       }),
-      // Day 15: 16 January event is still in its Ended period on 31 January.
-      makeEvent({ id: "active-ended-day-15", eventDate: "2027-01-16" }),
-      makeEvent({ id: "active-event-day", eventDate: "2027-01-31" }),
+      // 16 January event is on its 3rd Ended day on 19 January and stays.
+      makeEvent({ id: "active-ended-day-3", eventDate: "2027-01-16" }),
+      makeEvent({ id: "active-event-day", eventDate: "2027-01-19" }),
       makeEvent({
         id: "active-shared-reference",
         eventDate: "2027-02-01",
         posterPublicId: sharedPosterId,
         posterUrl: `https://res.cloudinary.com/test-cloud/image/upload/v1/${sharedPosterId}.jpg`,
       }),
+      // Upcoming events must never be deleted.
+      makeEvent({ id: "future-upcoming", eventDate: "2027-02-10" }),
     ],
   });
 
-  // 2027-01-30T19:00Z is 31 January 2027 00:30 in Asia/Kolkata.
-  const now = new Date("2027-01-30T19:00:00.000Z");
+  // 2027-01-18T19:00Z is 19 January 2027 00:30 in Asia/Kolkata.
+  const now = new Date("2027-01-18T19:00:00.000Z");
   const result = await cleanupExpiredEvents({ now, timeZone: KOLKATA, batchSize: 2 });
 
   assert.equal(result.skipped, false);
   assert.equal(result.cutoff, "2027-01-16T00:00:00.000Z");
   assert.equal(result.deleted, 4);
+  assert.equal(result.posterCleanupSucceeded, 1);
+  // A missing legacy file is treated as already clean, not a failed deletion.
+  assert.equal(result.failedPosterCleanups, 0);
   assert.deepEqual(
     state.events.map((event) => event._id).sort(),
-    ["active-ended-day-15", "active-event-day", "active-shared-reference"],
+    [
+      "active-ended-day-3",
+      "active-event-day",
+      "active-shared-reference",
+      "future-upcoming",
+    ],
   );
   assert.equal(
     state.findFilters.every((filter) => filter.eventDate.$lt instanceof Date),
@@ -214,6 +226,7 @@ test("cleanup deletes only events past the 15-day Ended window and handles poste
   // Safe to run again: nothing left to delete and no duplicate cleanup calls.
   const second = await cleanupExpiredEvents({ now, timeZone: KOLKATA, batchSize: 2 });
   assert.equal(second.deleted, 0);
+  assert.equal(second.failedPosterCleanups, 0);
   assert.equal(state.destroyed.length, 1);
 });
 
@@ -226,18 +239,18 @@ test("cleanup respects the configured timezone boundary exactly", async (t) => {
     });
   const state = installMocks(t, { events: [makeBoundaryEvent()] });
 
-  // 30 January 2027 23:59:59 IST -> cutoff is 15 January, event still Ended.
+  // 18 January 2027 23:59:59 IST -> cutoff is 15 January, event still Ended.
   const first = await cleanupExpiredEvents({
-    now: new Date("2027-01-30T18:29:59.000Z"),
+    now: new Date("2027-01-18T18:29:59.000Z"),
     timeZone: KOLKATA,
   });
   assert.equal(first.deleted, 0);
   assert.equal(state.events.length, 1);
 
-  // 31 January 2027 00:00:00 IST -> cutoff is 16 January, event is expired.
+  // 19 January 2027 00:00:00 IST -> cutoff is 16 January, event is expired.
   state.destroyed.length = 0;
   const second = await cleanupExpiredEvents({
-    now: new Date("2027-01-30T18:30:00.000Z"),
+    now: new Date("2027-01-18T18:30:00.000Z"),
     timeZone: KOLKATA,
   });
   assert.equal(second.deleted, 1);
@@ -280,13 +293,13 @@ test("cleanup prevents overlapping runs from deleting twice", async (t) => {
   };
 
   const firstRun = cleanupExpiredEvents({
-    now: new Date("2027-01-31T12:00:00.000Z"),
+    now: new Date("2027-01-19T12:00:00.000Z"),
     timeZone: "UTC",
   });
   assert.equal(isEventCleanupRunning(), true);
 
   const overlapping = await cleanupExpiredEvents({
-    now: new Date("2027-01-31T12:00:00.000Z"),
+    now: new Date("2027-01-19T12:00:00.000Z"),
     timeZone: "UTC",
   });
   assert.equal(overlapping.skipped, true);
@@ -326,6 +339,8 @@ test("cleanup continues when a poster storage deletion fails", async (t) => {
   });
 
   assert.equal(result.deleted, 2);
+  assert.equal(result.posterCleanupSucceeded, 1);
+  assert.equal(result.failedPosterCleanups, 1);
   assert.equal(state.events.length, 0);
   assert.deepEqual(state.destroyAttempts.sort(), [
     "khelo-league/event-poster-failing",

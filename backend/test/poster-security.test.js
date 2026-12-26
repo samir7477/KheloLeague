@@ -67,7 +67,7 @@ function makeEvent(overrides = {}) {
     entryFee: 100,
     organiserName: "Pune Sports Club",
     contactNumber: "+91 98765 43210",
-    approvalStatus: overrides.approvalStatus ?? "approved",
+    publishingStatus: overrides.publishingStatus ?? "published",
     createdAt: now,
     updatedAt: now,
   };

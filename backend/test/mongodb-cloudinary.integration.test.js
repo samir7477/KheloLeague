@@ -194,9 +194,10 @@ test(
       const storedEvent = await Event.findById(eventId).lean();
       assert.equal(storedEvent.posterUrl, poster1.url);
       assert.equal(storedEvent.posterPublicId, poster1.publicId);
-      assert.equal(storedEvent.approvalStatus, "pending");
+      assert.equal(storedEvent.publishingStatus, "published");
+      assert.equal(storedEvent.approvalStatus, undefined);
 
-      // Existing approval status and fields remain intact after unrelated edits.
+      // Existing publishing status and fields remain intact after unrelated edits.
       const titleUpdate = await api(`/events/${eventId}`, {
         method: "PATCH",
         body: { title: "Renamed Integration Event" },
@@ -205,7 +206,7 @@ test(
       const eventAfterTitle = await Event.findById(eventId).lean();
       assert.equal(eventAfterTitle.title, "Renamed Integration Event");
       assert.equal(eventAfterTitle.posterPublicId, poster1.publicId);
-      assert.equal(eventAfterTitle.approvalStatus, "pending");
+      assert.equal(eventAfterTitle.publishingStatus, "published");
       assert.equal(destroyed.length, 0);
 
       // Replace the poster: old image is destroyed only after the update succeeds.
@@ -302,8 +303,8 @@ test(
       const legacyAfter = await Event.findById(legacyEvent._id).lean();
       assert.equal(legacyAfter.posterUrl, "/uploads/events/legacy-file.png");
 
-      // Automatic cleanup: event on 15 Jan 2027 survives through 30 Jan
-      // (day 15, Ended) and is permanently deleted on 31 Jan (day 16).
+      // Automatic cleanup: event on 15 Jan 2027 survives through 18 Jan
+      // (3rd Ended day) and is permanently deleted on 19 Jan (4th day).
       const { cleanupExpiredEvents } = await import(
         "../src/jobs/event-cleanup.job.js"
       );
@@ -343,18 +344,18 @@ test(
       });
 
       const destroyedBeforeLifecycle = destroyed.length;
-      // 30 Jan 2027 17:30 IST: still inside the 15-day Ended period.
-      const dayFifteen = await cleanupExpiredEvents({
-        now: new Date("2027-01-30T12:00:00.000Z"),
+      // 18 Jan 2027 17:30 IST: still inside the 3-day Ended period.
+      const thirdEndedDay = await cleanupExpiredEvents({
+        now: new Date("2027-01-18T12:00:00.000Z"),
       });
-      assert.equal(dayFifteen.deleted, 0);
+      assert.equal(thirdEndedDay.deleted, 0);
       assert.ok(await Event.findById(lifecycleEvent._id));
 
-      // 31 Jan 2027 00:30 IST: day 16, both expired events are removed.
-      const daySixteen = await cleanupExpiredEvents({
-        now: new Date("2027-01-30T19:00:00.000Z"),
+      // 19 Jan 2027 00:30 IST: 4th calendar day, both expired events are removed.
+      const fourthDay = await cleanupExpiredEvents({
+        now: new Date("2027-01-18T19:00:00.000Z"),
       });
-      assert.equal(daySixteen.deleted, 2);
+      assert.equal(fourthDay.deleted, 2);
       assert.equal(await Event.findById(lifecycleEvent._id), null);
       assert.equal(await Event.findById(legacyExpiredEvent._id), null);
       assert.deepEqual(destroyed.slice(destroyedBeforeLifecycle), [

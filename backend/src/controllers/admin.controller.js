@@ -4,7 +4,7 @@ import {
   listAdminEvents,
   listAdminReports,
   listAdminUsers,
-  updateAdminEventApproval as updateAdminEventApprovalService,
+  updateAdminEventPublishingStatus as updateAdminEventPublishingStatusService,
   updateAdminReport as updateAdminReportService,
   updateAdminUser as updateAdminUserService,
 } from "../services/admin.service.js";
@@ -33,15 +33,18 @@ export const getEvents = asyncHandler(async (req, res) => {
   });
 });
 
-export const updateEventApproval = asyncHandler(async (req, res) => {
-  const event = await updateAdminEventApprovalService(req.params.id, req.body);
+export const updateEventPublishingStatus = asyncHandler(async (req, res) => {
+  const event = await updateAdminEventPublishingStatusService(
+    req.params.id,
+    req.body,
+  );
 
   res.status(200).json({
     success: true,
     message:
-      event.approvalStatus === "approved"
-        ? "Event approved successfully."
-        : "Event rejected successfully.",
+      event.publishingStatus === "published"
+        ? "Event published successfully."
+        : "Event hidden from public listings.",
     event,
   });
 });

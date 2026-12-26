@@ -160,11 +160,13 @@ export async function saveProfileImage(buffer, declaredType) {
 
 /**
  * Deletes a Cloudinary image only when it belongs to this app's folder and no
- * event or user record references it. Cleanup failures are non-fatal so a
- * successful database operation is never reported as failed.
+ * event or user record references it. Returns a detailed outcome so callers
+ * can distinguish a skipped/referenced image from a failed storage deletion.
  */
-export async function cleanupUnreferencedImage(publicId) {
-  if (!isManagedPublicId(publicId)) return false;
+async function cleanupUnreferencedImageWithResult(publicId) {
+  if (!isManagedPublicId(publicId)) {
+    return { cleaned: false, failed: false, status: "skipped" };
+  }
 
   try {
     const [eventReference, userReference] = await Promise.all([
@@ -172,13 +174,28 @@ export async function cleanupUnreferencedImage(publicId) {
       User.exists({ profileImagePublicId: publicId }),
     ]);
 
-    if (eventReference || userReference) return false;
+    if (eventReference || userReference) {
+      return { cleaned: false, failed: false, status: "referenced" };
+    }
 
-    await deleteCloudinaryImage(publicId);
-    return true;
+    const destroyed = await deleteCloudinaryImage(publicId);
+    if (destroyed?.result === "not found") {
+      return { cleaned: true, failed: false, status: "already_missing" };
+    }
+    return { cleaned: true, failed: false, status: "deleted" };
   } catch {
-    return false;
+    return { cleaned: false, failed: true, status: "failed" };
   }
+}
+
+/**
+ * Deletes a Cloudinary image only when it belongs to this app's folder and no
+ * event or user record references it. Cleanup failures are non-fatal so a
+ * successful database operation is never reported as failed.
+ */
+export async function cleanupUnreferencedImage(publicId) {
+  const result = await cleanupUnreferencedImageWithResult(publicId);
+  return result.cleaned;
 }
 
 function resolveLegacyEventPosterPath(posterUrl) {
@@ -220,34 +237,70 @@ function resolveLegacyEventPosterPath(posterUrl) {
   return fullPath;
 }
 
-/**
- * Cleans up an event's associated poster after the event document is removed.
- * Cloudinary assets are deleted only when unreferenced; legacy local uploads
- * are unlinked safely and missing files are treated as already cleaned.
- */
-export async function cleanupUnreferencedEventPoster({
-  posterPublicId = null,
-  posterUrl = null,
-} = {}) {
-  let cleaned = false;
-
-  if (posterPublicId) {
-    cleaned = await cleanupUnreferencedImage(posterPublicId);
-  }
-
+async function cleanupLegacyEventPosterWithResult(posterUrl) {
   const localPath = resolveLegacyEventPosterPath(posterUrl);
-  if (!localPath) return cleaned;
+  if (!localPath) {
+    return { cleaned: false, failed: false, status: "skipped" };
+  }
 
   try {
     const normalizedUrl = posterUrl.trim();
     const stillReferenced = await Event.exists({ posterUrl: normalizedUrl });
-    if (stillReferenced) return cleaned;
+    if (stillReferenced) {
+      return { cleaned: false, failed: false, status: "referenced" };
+    }
 
     await fs.unlink(localPath);
-    return true;
+    return { cleaned: true, failed: false, status: "deleted" };
   } catch (error) {
-    // A missing file is already clean; other filesystem failures stay non-fatal.
-    if (error?.code === "ENOENT") return cleaned;
-    return cleaned;
+    // A missing file is already clean; other filesystem failures are reported.
+    if (error?.code === "ENOENT") {
+      return { cleaned: false, failed: false, status: "already_missing" };
+    }
+    return { cleaned: false, failed: true, status: "failed" };
   }
+}
+
+/**
+ * Cleans up an event's associated poster after the event document is removed
+ * and reports whether cleanup was skipped, successful, or failed. Cloudinary
+ * assets are deleted only when unreferenced; legacy local uploads are unlinked
+ * safely and missing files are treated as already cleaned.
+ */
+export async function cleanupUnreferencedEventPosterWithResult({
+  posterPublicId = null,
+  posterUrl = null,
+} = {}) {
+  const results = [];
+
+  if (posterPublicId) {
+    results.push(await cleanupUnreferencedImageWithResult(posterPublicId));
+  }
+
+  if (resolveLegacyEventPosterPath(posterUrl)) {
+    results.push(await cleanupLegacyEventPosterWithResult(posterUrl));
+  }
+
+  const failed = results.some((result) => result.failed);
+  const cleaned = results.some((result) => result.cleaned);
+  let status = "skipped";
+
+  if (failed) status = "failed";
+  else if (cleaned) status = "deleted";
+  else if (results.some((result) => result.status === "referenced")) {
+    status = "referenced";
+  } else if (results.some((result) => result.status === "already_missing")) {
+    status = "already_missing";
+  }
+
+  return { cleaned, failed, status, results };
+}
+
+/**
+ * Convenience wrapper used by event update/delete flows and existing callers
+ * that only need to know whether a poster cleanup succeeded.
+ */
+export async function cleanupUnreferencedEventPoster(options = {}) {
+  const result = await cleanupUnreferencedEventPosterWithResult(options);
+  return result.cleaned;
 }

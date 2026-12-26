@@ -150,7 +150,7 @@ export default function EventDetailsContent({ eventId }) {
           </h1>
           <p className="mt-2 text-sm leading-6 text-muted">
             {isNotFound
-              ? "This event may not exist, or it may still be awaiting admin approval."
+              ? "This event may not exist, may have ended, or may be hidden by an admin."
               : error?.message ?? "Please check your connection and try again."}
           </p>
           <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
@@ -168,7 +168,7 @@ export default function EventDetailsContent({ eventId }) {
   }
 
   const isOwner = Boolean(user && String(user.id) === String(event.userId));
-  const isApproved = event.approvalStatus === "approved";
+  const isPublished = event.publishingStatus === "published";
   const timeLabel = formatTimeLabel(event.startTime);
   const feeLabel = formatEntryFee(event.entryFee);
   const submittedLabel = formatSubmittedDate(event.createdAt);
@@ -200,11 +200,10 @@ export default function EventDetailsContent({ eventId }) {
         ) : null}
       </div>
 
-      {isOwner && !isApproved ? (
+      {isOwner && !isPublished ? (
         <FormAlert type="info" className="mt-5">
-          {event.approvalStatus === "pending"
-            ? "This event is pending admin approval. It is visible only to you until it is approved."
-            : "This event was not approved and is not publicly visible."}
+          This event has been hidden by an admin and is not publicly visible. You can still
+          edit or delete it from this page.
         </FormAlert>
       ) : null}
 
@@ -220,7 +219,7 @@ export default function EventDetailsContent({ eventId }) {
 
         <div>
           <div className="flex flex-wrap items-center gap-3">
-            <StatusBadge status={event.approvalStatus} />
+            <StatusBadge status={event.publishingStatus} />
             {event.lifecycleStatus ? <StatusBadge status={event.lifecycleStatus} /> : null}
             {submittedLabel ? (
               <span className="text-xs font-medium text-muted">
@@ -362,7 +361,7 @@ export default function EventDetailsContent({ eventId }) {
         </Card>
       </div>
 
-      {user && !isOwner ? (
+      {user && !isOwner && isPublished ? (
         <Card
           padding="lg"
           as="section"
@@ -419,6 +418,7 @@ export default function EventDetailsContent({ eventId }) {
                 onChange={handleReportChange("reason")}
                 error={reportErrors.reason}
                 maxLength={200}
+                required
                 disabled={isReporting}
               />
 

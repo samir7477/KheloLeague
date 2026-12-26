@@ -1,8 +1,8 @@
+import Image from "next/image";
 import Link from "next/link";
-import { Trophy } from "lucide-react";
 import { cn } from "@/utils/cn";
 
-export default function BrandLogo({ className, onClick }) {
+export default function BrandLogo({ className, onClick, preload = false }) {
   return (
     <Link
       href="/"
@@ -13,8 +13,16 @@ export default function BrandLogo({ className, onClick }) {
         className,
       )}
     >
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue text-white shadow-sm transition-transform duration-200 ease-out group-hover:scale-105">
-        <Trophy className="size-5" aria-hidden="true" />
+      <span className="relative flex size-10 shrink-0 overflow-hidden rounded-xl bg-[#011fd7] shadow-sm ring-1 ring-blue/15 transition-transform duration-200 ease-out group-hover:scale-105">
+        <Image
+          src="/images/klLogo.jpeg"
+          alt=""
+          width={1254}
+          height={1254}
+          preload={preload}
+          sizes="40px"
+          className="h-full w-full scale-[1.35] object-cover"
+        />
       </span>
       <span className="text-lg font-bold tracking-tight text-midnight">
         Khelo<span className="text-blue">League</span>

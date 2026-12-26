@@ -1,12 +1,15 @@
 import { USER_ROLES } from "../models/User.js";
-import { EVENT_APPROVAL_STATUSES } from "../models/Event.js";
+import { EVENT_PUBLISHING_STATUSES } from "../models/Event.js";
 import { REPORT_STATUSES } from "../models/Report.js";
+import {
+  sanitizeMultilineText,
+  sanitizeSingleLineText,
+} from "./sanitize-text.js";
 
 const READABLE_ROLES = new Set(Object.values(USER_ROLES));
-const ADMIN_APPROVAL_STATUSES = new Set([
-  EVENT_APPROVAL_STATUSES.APPROVED,
-  EVENT_APPROVAL_STATUSES.REJECTED,
-]);
+const ADMIN_PUBLISHING_STATUSES = new Set(
+  Object.values(EVENT_PUBLISHING_STATUSES),
+);
 const ADMIN_ACCOUNT_STATUSES = new Set(["active", "suspended"]);
 const FILTER_ACCOUNT_STATUSES = new Set(["active", "pending", "suspended"]);
 const REVIEWABLE_REPORT_STATUSES = new Set([
@@ -32,8 +35,8 @@ function invalidBodyResult() {
 export function validateEventReportInput(body = {}) {
   if (!isPlainObject(body)) return invalidBodyResult();
 
-  const reason = readString(body.reason);
-  const details = readString(body.details);
+  const reason = sanitizeSingleLineText(body.reason);
+  const details = sanitizeMultilineText(body.details);
   const errors = {};
 
   if (!reason) {
@@ -57,17 +60,17 @@ export function validateEventReportInput(body = {}) {
   };
 }
 
-export function validateAdminApprovalInput(body = {}) {
+export function validateAdminPublishingStatusInput(body = {}) {
   if (!isPlainObject(body)) return invalidBodyResult();
 
-  const approvalStatus = readString(body.approvalStatus).toLowerCase();
+  const publishingStatus = readString(body.publishingStatus).toLowerCase();
   const errors = {};
 
-  if (!ADMIN_APPROVAL_STATUSES.has(approvalStatus)) {
-    errors.approvalStatus = "Approval status must be approved or rejected.";
+  if (!ADMIN_PUBLISHING_STATUSES.has(publishingStatus)) {
+    errors.publishingStatus = "Publishing status must be published or hidden.";
   }
 
-  return { values: { approvalStatus }, errors };
+  return { values: { publishingStatus }, errors };
 }
 
 export function validateAdminUserUpdateInput(body = {}) {
@@ -121,19 +124,23 @@ export function validateAdminReportUpdateInput(body = {}) {
 }
 
 export function validateAdminEventFilter(query = {}) {
-  if (query.approvalStatus === undefined || query.approvalStatus === "") {
-    return { approvalStatus: undefined, error: null };
+  if (
+    query.publishingStatus === undefined ||
+    query.publishingStatus === "" ||
+    query.publishingStatus === "all"
+  ) {
+    return { publishingStatus: undefined, error: null };
   }
 
-  const approvalStatus = readString(query.approvalStatus).toLowerCase();
-  if (!Object.values(EVENT_APPROVAL_STATUSES).includes(approvalStatus)) {
+  const publishingStatus = readString(query.publishingStatus).toLowerCase();
+  if (!Object.values(EVENT_PUBLISHING_STATUSES).includes(publishingStatus)) {
     return {
-      approvalStatus: undefined,
-      error: "Approval status must be pending, approved, or rejected.",
+      publishingStatus: undefined,
+      error: "Publishing status must be published or hidden.",
     };
   }
 
-  return { approvalStatus, error: null };
+  return { publishingStatus, error: null };
 }
 
 export function validateAdminUserFilter(query = {}) {

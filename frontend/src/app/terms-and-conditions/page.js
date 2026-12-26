@@ -22,8 +22,8 @@ const sections = [
     body: "You may post events that you are authorised to publish. Event details must be accurate and must not be misleading, unlawful, harmful, abusive, discriminatory or infringing on the rights of others. You must have permission to upload any poster or image you submit. You remain responsible for the content of your listing and for honouring the information you share with attendees.",
   },
   {
-    title: "Review and moderation",
-    body: "New and edited events are reviewed by administrators before they appear publicly. We may approve, reject, edit or remove any event, and may restrict accounts, when content or conduct appears to break these terms or our community standards. Approval does not mean we endorse an event or verify every claim made by an organiser.",
+    title: "Moderation",
+    body: "New events are published immediately. We may hide, edit or remove any event, and may restrict accounts, when content or conduct appears to break these terms or our community standards. Publishing an event does not mean we endorse it or verify every claim made by an organiser.",
   },
   {
     title: "Reporting and enforcement",
@@ -31,7 +31,7 @@ const sections = [
   },
   {
     title: "Event lifecycle",
-    body: "Approved events remain visible while upcoming, on the event day and for up to 15 calendar days afterwards. After that window, events and unreferenced posters may be removed automatically. You may edit or delete your own events from your dashboard at any time.",
+    body: "Published events remain visible while upcoming, on the event day and for the next 3 complete calendar days afterwards. On the 4th calendar day after the event date, events and unreferenced posters are removed automatically. You may edit or delete your own events from your dashboard at any time.",
   },
   {
     title: "Content and intellectual property",

@@ -1,16 +1,21 @@
 import mongoose from "mongoose";
-import Event, { EVENT_APPROVAL_STATUSES } from "../models/Event.js";
+import Event from "../models/Event.js";
 import Report, { REPORT_STATUSES } from "../models/Report.js";
 import User from "../models/User.js";
 import ApiError from "../utils/ApiError.js";
 import {
-  validateAdminApprovalInput,
   validateAdminEventFilter,
+  validateAdminPublishingStatusInput,
   validateAdminReportFilter,
   validateAdminReportUpdateInput,
   validateAdminUserFilter,
   validateAdminUserUpdateInput,
 } from "../utils/admin-validation.js";
+import {
+  buildHiddenEventFilter,
+  buildPublishedEventFilter,
+  buildPublishingStatusFilter,
+} from "../utils/event-publishing.js";
 import { toPublicEvent } from "../utils/public-event.js";
 import { toAdminReport, toPublicReport } from "../utils/public-report.js";
 import { toPublicUser } from "../utils/public-user.js";
@@ -35,9 +40,8 @@ function assertValidId(id, label) {
 export async function getAdminDashboardStats() {
   const [
     totalEvents,
-    pendingEvents,
-    approvedEvents,
-    rejectedEvents,
+    publishedEvents,
+    hiddenEvents,
     totalUsers,
     adminUsers,
     activeUsers,
@@ -47,9 +51,8 @@ export async function getAdminDashboardStats() {
     openReports,
   ] = await Promise.all([
     Event.countDocuments({}),
-    Event.countDocuments({ approvalStatus: EVENT_APPROVAL_STATUSES.PENDING }),
-    Event.countDocuments({ approvalStatus: EVENT_APPROVAL_STATUSES.APPROVED }),
-    Event.countDocuments({ approvalStatus: EVENT_APPROVAL_STATUSES.REJECTED }),
+    Event.countDocuments(buildPublishedEventFilter()),
+    Event.countDocuments(buildHiddenEventFilter()),
     User.countDocuments({}),
     User.countDocuments({ role: "Admin" }),
     User.countDocuments({ accountStatus: "active" }),
@@ -62,9 +65,8 @@ export async function getAdminDashboardStats() {
   return {
     events: {
       total: totalEvents,
-      pending: pendingEvents,
-      approved: approvedEvents,
-      rejected: rejectedEvents,
+      published: publishedEvents,
+      hidden: hiddenEvents,
     },
     users: {
       total: totalUsers,
@@ -81,42 +83,54 @@ export async function getAdminDashboardStats() {
 }
 
 export async function listAdminEvents(query = {}) {
-  const { approvalStatus, error } = validateAdminEventFilter(query);
+  const { publishingStatus, error } = validateAdminEventFilter(query);
   if (error) {
     throw new ApiError(422, "Please fix the highlighted fields.", {
-      approvalStatus: error,
+      publishingStatus: error,
     });
   }
 
   const filter = {};
-  if (approvalStatus) filter.approvalStatus = approvalStatus;
+  const clauses = [];
+
+  if (publishingStatus) {
+    clauses.push(buildPublishingStatusFilter(publishingStatus));
+  }
 
   const search = typeof query.search === "string" ? query.search.trim() : "";
   if (search) {
     const pattern = new RegExp(escapeRegex(search), "i");
-    filter.$or = [
-      { title: pattern },
-      { description: pattern },
-      { venueName: pattern },
-      { villageTownCity: pattern },
-      { district: pattern },
-      { state: pattern },
-      { organiserName: pattern },
-    ];
+    clauses.push({
+      $or: [
+        { title: pattern },
+        { description: pattern },
+        { venueName: pattern },
+        { villageTownCity: pattern },
+        { district: pattern },
+        { state: pattern },
+        { organiserName: pattern },
+      ],
+    });
+  }
+
+  if (clauses.length === 1) {
+    Object.assign(filter, clauses[0]);
+  } else if (clauses.length > 1) {
+    filter.$and = clauses;
   }
 
   const events = await Event.find(filter).sort({ createdAt: -1, eventDate: -1 }).lean();
   return events.map(toPublicEvent);
 }
 
-export async function updateAdminEventApproval(eventId, input = {}) {
+export async function updateAdminEventPublishingStatus(eventId, input = {}) {
   assertValidId(eventId, "event");
-  const { values, errors } = validateAdminApprovalInput(input);
+  const { values, errors } = validateAdminPublishingStatusInput(input);
   throwValidationError(errors);
 
   const updated = await Event.findByIdAndUpdate(
     eventId,
-    { $set: { approvalStatus: values.approvalStatus } },
+    { $set: { publishingStatus: values.publishingStatus } },
     { returnDocument: "after", runValidators: true },
   );
 

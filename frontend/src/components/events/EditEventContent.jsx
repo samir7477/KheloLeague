@@ -136,7 +136,7 @@ export default function EditEventContent({ eventId }) {
           </h1>
           <p className="mt-3 text-base leading-7 text-muted">
             Edit the details for <span className="font-semibold text-midnight">{event.title}</span>.
-            Changes are saved to your event while its approval status stays unchanged.
+            Changes are saved to your event while its publishing status stays unchanged.
           </p>
         </div>
 

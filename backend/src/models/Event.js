@@ -1,6 +1,13 @@
 import mongoose from "mongoose";
 
-export const EVENT_APPROVAL_STATUSES = Object.freeze({
+export const EVENT_PUBLISHING_STATUSES = Object.freeze({
+  PUBLISHED: "published",
+  HIDDEN: "hidden",
+});
+
+// Retained only to read and migrate records created by the legacy approval
+// workflow. New events never use this field.
+export const LEGACY_EVENT_APPROVAL_STATUSES = Object.freeze({
   PENDING: "pending",
   APPROVED: "approved",
   REJECTED: "rejected",
@@ -102,14 +109,24 @@ const eventSchema = new mongoose.Schema(
       trim: true,
       maxlength: [20, "Contact number must be 20 characters or fewer."],
     },
+    publishingStatus: {
+      type: String,
+      enum: {
+        values: Object.values(EVENT_PUBLISHING_STATUSES),
+        message: "Publishing status must be published or hidden.",
+      },
+      default: EVENT_PUBLISHING_STATUSES.PUBLISHED,
+      required: true,
+    },
+    // Legacy moderation field. Kept optional so existing records are not
+    // altered or invalidated; new records do not set it.
     approvalStatus: {
       type: String,
       enum: {
-        values: Object.values(EVENT_APPROVAL_STATUSES),
+        values: Object.values(LEGACY_EVENT_APPROVAL_STATUSES),
         message: "Approval status must be pending, approved, or rejected.",
       },
-      default: EVENT_APPROVAL_STATUSES.PENDING,
-      required: true,
+      required: false,
     },
   },
   {
@@ -119,8 +136,8 @@ const eventSchema = new mongoose.Schema(
 );
 
 // Public listing and location/date filtering.
-eventSchema.index({ approvalStatus: 1, eventDate: 1 });
-eventSchema.index({ approvalStatus: 1, state: 1, district: 1 });
+eventSchema.index({ publishingStatus: 1, eventDate: 1 });
+eventSchema.index({ publishingStatus: 1, state: 1, district: 1 });
 // A user's own events dashboard.
 eventSchema.index({ userId: 1, createdAt: -1 });
 eventSchema.index({ userId: 1, eventDate: 1 });

@@ -60,5 +60,13 @@ reportSchema.index({ status: 1, createdAt: -1 });
 reportSchema.index({ eventId: 1, status: 1, createdAt: -1 });
 reportSchema.index({ reporterId: 1, createdAt: -1 });
 reportSchema.index({ eventId: 1, reporterId: 1, status: 1 });
+reportSchema.index(
+  { eventId: 1, reporterId: 1 },
+  {
+    name: "one_open_report_per_reporter_event",
+    unique: true,
+    partialFilterExpression: { status: REPORT_STATUSES.OPEN },
+  },
+);
 
 export default mongoose.models.Report || mongoose.model("Report", reportSchema);

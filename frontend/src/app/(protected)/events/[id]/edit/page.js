@@ -1,3 +1,4 @@
+import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import EditEventContent from "@/components/events/EditEventContent";
 
 export const metadata = {
@@ -9,5 +10,9 @@ export const instant = false;
 
 export default async function EditEventPage({ params }) {
   const { id } = await params;
-  return <EditEventContent eventId={id} />;
+  return (
+    <ProtectedRoute>
+      <EditEventContent eventId={id} />
+    </ProtectedRoute>
+  );
 }

@@ -14,7 +14,7 @@ function toQueryString(params = {}) {
   return query ? `?${query}` : "";
 }
 
-export function getApprovedEvents(params = {}) {
+export function getPublishedEvents(params = {}) {
   return apiRequest(`/events${toQueryString(params)}`, {
     method: "GET",
     cache: "no-store",

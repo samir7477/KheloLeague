@@ -51,20 +51,69 @@ function makeEvent(overrides = {}) {
     entryFee: overrides.entryFee ?? 100,
     organiserName: overrides.organiserName ?? "Pune Sports Club",
     contactNumber: overrides.contactNumber ?? "+91 98765 43210",
-    approvalStatus: overrides.approvalStatus ?? "pending",
+    publishingStatus: overrides.publishingStatus ?? "published",
     createdAt: overrides.createdAt ?? now,
     updatedAt: overrides.updatedAt ?? now,
   };
 }
 
-function normalizeFilterValue(value) {
-  return value == null ? value : String(value);
+function makeLegacyEvent(approvalStatus, overrides = {}) {
+  const event = makeEvent(overrides);
+  delete event.publishingStatus;
+  event.approvalStatus = approvalStatus;
+  return event;
 }
 
 function matchesRegex(value, pattern) {
   if (!pattern) return true;
   if (pattern instanceof RegExp) return pattern.test(String(value ?? ""));
   return String(value ?? "").toLowerCase().includes(String(pattern).toLowerCase());
+}
+
+function matchesFilterCondition(value, condition) {
+  if (condition instanceof RegExp) return condition.test(String(value ?? ""));
+  if (
+    condition &&
+    typeof condition === "object" &&
+    !(condition instanceof Date) &&
+    !Array.isArray(condition)
+  ) {
+    if (condition.$exists === false) return value === undefined;
+    if (condition.$exists === true) return value !== undefined;
+    if ("$ne" in condition) return value !== condition.$ne;
+    if ("$in" in condition) {
+      return condition.$in.map(String).includes(String(value));
+    }
+    if ("$gte" in condition) {
+      if (value === undefined || value === null) return false;
+      return new Date(value).getTime() >= new Date(condition.$gte).getTime();
+    }
+    if ("$lt" in condition) {
+      if (value === undefined || value === null) return false;
+      return new Date(value).getTime() < new Date(condition.$lt).getTime();
+    }
+    if (condition.$regex) return matchesRegex(value, condition.$regex);
+  }
+  return value === condition;
+}
+
+function matchesFilter(candidate, filter = {}) {
+  for (const [key, condition] of Object.entries(filter ?? {})) {
+    if (key === "$or") {
+      if (!condition.some((clause) => matchesFilter(candidate, clause))) {
+        return false;
+      }
+      continue;
+    }
+    if (key === "$and") {
+      if (!condition.every((clause) => matchesFilter(candidate, clause))) {
+        return false;
+      }
+      continue;
+    }
+    if (!matchesFilterCondition(candidate[key], condition)) return false;
+  }
+  return true;
 }
 
 async function startTestServer(t, setup) {
@@ -137,24 +186,9 @@ function installMockModels(state) {
   Event.find = (filter = {}) => {
     state.eventQueries.push(filter);
     const resolve = async () => {
-      const rows = state.events.filter((event) => {
-        if (
-          filter.approvalStatus &&
-          event.approvalStatus !== filter.approvalStatus
-        ) {
-          return false;
-        }
-        if (filter._id?.$in) {
-          return filter._id.$in.map(String).includes(String(event._id));
-        }
-        if (filter.$or) {
-          return filter.$or.some((clause) => {
-            const [field, pattern] = Object.entries(clause)[0] ?? [];
-            return matchesRegex(event[field], pattern);
-          });
-        }
-        return true;
-      });
+      const rows = state.events.filter((event) =>
+        matchesFilter(event, filter),
+      );
       return rows.sort(
         (a, b) =>
           new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
@@ -383,23 +417,21 @@ function createState() {
   return {
     users,
     events: [
-      makeEvent({
+      makeLegacyEvent("pending", {
         _id: eventPendingId,
         title: "Pending Volleyball Cup",
-        approvalStatus: "pending",
         createdAt: new Date("2026-12-22T10:00:00.000Z"),
       }),
       makeEvent({
         _id: eventApprovedId,
         title: "Approved Kabaddi League",
-        approvalStatus: "approved",
+        publishingStatus: "published",
         createdAt: new Date("2026-12-21T10:00:00.000Z"),
       }),
-      makeEvent({
+      makeLegacyEvent("rejected", {
         _id: eventRejectedId,
         userId: otherId,
         title: "Rejected Cricket Match",
-        approvalStatus: "rejected",
         createdAt: new Date("2026-12-20T10:00:00.000Z"),
       }),
     ],
@@ -424,7 +456,7 @@ test("admin API routes require authentication and enforce the Admin role", async
   const endpoints = [
     ["/admin/stats", "GET"],
     ["/admin/events", "GET"],
-    [`/admin/events/${eventPendingId}/approval`, "PATCH"],
+    [`/admin/events/${eventPendingId}/publishing-status`, "PATCH"],
     [`/admin/events/${eventPendingId}`, "DELETE"],
     ["/admin/users", "GET"],
     [`/admin/users/${targetId}`, "PATCH"],
@@ -462,9 +494,8 @@ test("admin stats, event moderation, user management, and report review work thr
   assert.equal(stats.data.success, true);
   assert.deepEqual(stats.data.stats.events, {
     total: 3,
-    pending: 1,
-    approved: 1,
-    rejected: 1,
+    published: 2,
+    hidden: 1,
   });
   assert.deepEqual(stats.data.stats.users, {
     total: 4,
@@ -483,7 +514,12 @@ test("admin stats, event moderation, user management, and report review work thr
     allEvents.data.events.map((event) => event.id),
     [eventPendingId, eventApprovedId, eventRejectedId],
   );
+  assert.deepEqual(
+    allEvents.data.events.map((event) => event.publishingStatus),
+    ["published", "published", "hidden"],
+  );
   for (const event of allEvents.data.events) {
+    assert.equal("approvalStatus" in event, false);
     assert.equal("eventType" in event, false);
     assert.equal("category" in event, false);
     assert.equal("endTime" in event, false);
@@ -491,12 +527,22 @@ test("admin stats, event moderation, user management, and report review work thr
     assert.ok(event.lifecycleStatus);
   }
 
-  const pendingEvents = await api("/admin/events?approvalStatus=pending", {
+  const publishedEvents = await api("/admin/events?publishingStatus=published", {
     token: adminToken,
   });
-  assert.equal(pendingEvents.status, 200);
-  assert.equal(pendingEvents.data.count, 1);
-  assert.equal(pendingEvents.data.events[0].id, eventPendingId);
+  assert.equal(publishedEvents.status, 200);
+  assert.equal(publishedEvents.data.count, 2);
+  assert.deepEqual(
+    publishedEvents.data.events.map((event) => event.id),
+    [eventPendingId, eventApprovedId],
+  );
+
+  const hiddenEvents = await api("/admin/events?publishingStatus=hidden", {
+    token: adminToken,
+  });
+  assert.equal(hiddenEvents.status, 200);
+  assert.equal(hiddenEvents.data.count, 1);
+  assert.equal(hiddenEvents.data.events[0].id, eventRejectedId);
 
   const searchedEvents = await api("/admin/events?search=Kabaddi", {
     token: adminToken,
@@ -505,54 +551,86 @@ test("admin stats, event moderation, user management, and report review work thr
   assert.equal(searchedEvents.data.count, 1);
   assert.equal(searchedEvents.data.events[0].id, eventApprovedId);
 
-  const badFilter = await api("/admin/events?approvalStatus=unknown", {
+  const badFilter = await api("/admin/events?publishingStatus=unknown", {
     token: adminToken,
   });
   assert.equal(badFilter.status, 422);
-  assert.ok(badFilter.data.errors.approvalStatus);
+  assert.ok(badFilter.data.errors.publishingStatus);
 
-  // Approve, reject, and validation errors.
-  const approve = await api(`/admin/events/${eventPendingId}/approval`, {
-    method: "PATCH",
-    token: adminToken,
-    body: { approvalStatus: "approved" },
-  });
-  assert.equal(approve.status, 200);
-  assert.equal(approve.data.event.approvalStatus, "approved");
-  assert.equal(approve.data.message, "Event approved successfully.");
-  assert.equal("eventType" in approve.data.event, false);
+  // Admin hide/unhide moderation controls public visibility.
+  const publicBeforeHide = await api("/events");
+  assert.equal(publicBeforeHide.status, 200);
+  assert.equal(
+    publicBeforeHide.data.events.some((event) => event.id === eventApprovedId),
+    true,
+  );
 
-  const reject = await api(`/admin/events/${eventRejectedId}/approval`, {
-    method: "PATCH",
-    token: adminToken,
-    body: { approvalStatus: "rejected" },
-  });
-  assert.equal(reject.status, 200);
-  assert.equal(reject.data.event.approvalStatus, "rejected");
-  assert.equal(reject.data.message, "Event rejected successfully.");
-
-  const invalidApproval = await api(
-    `/admin/events/${eventPendingId}/approval`,
+  const hideEvent = await api(
+    `/admin/events/${eventApprovedId}/publishing-status`,
     {
       method: "PATCH",
       token: adminToken,
-      body: { approvalStatus: "pending" },
+      body: { publishingStatus: "hidden" },
     },
   );
-  assert.equal(invalidApproval.status, 422);
-  assert.ok(invalidApproval.data.errors.approvalStatus);
+  assert.equal(hideEvent.status, 200);
+  assert.equal(hideEvent.data.event.publishingStatus, "hidden");
+  assert.equal(hideEvent.data.message, "Event hidden from public listings.");
+  assert.equal("eventType" in hideEvent.data.event, false);
 
-  const missingApproval = await api(`/admin/events/${missingId}/approval`, {
+  const publicAfterHide = await api("/events");
+  assert.equal(publicAfterHide.status, 200);
+  assert.equal(publicAfterHide.data.count, 1);
+  assert.equal(
+    publicAfterHide.data.events.some((event) => event.id === eventApprovedId),
+    false,
+  );
+
+  const publishEvent = await api(
+    `/admin/events/${eventApprovedId}/publishing-status`,
+    {
+      method: "PATCH",
+      token: adminToken,
+      body: { publishingStatus: "published" },
+    },
+  );
+  assert.equal(publishEvent.status, 200);
+  assert.equal(publishEvent.data.event.publishingStatus, "published");
+  assert.equal(publishEvent.data.message, "Event published successfully.");
+
+  const publicAfterPublish = await api("/events");
+  assert.equal(publicAfterPublish.status, 200);
+  assert.equal(publicAfterPublish.data.count, 2);
+  assert.equal(
+    publicAfterPublish.data.events.some((event) => event.id === eventApprovedId),
+    true,
+  );
+
+  const invalidStatus = await api(
+    `/admin/events/${eventPendingId}/publishing-status`,
+    {
+      method: "PATCH",
+      token: adminToken,
+      body: { publishingStatus: "approved" },
+    },
+  );
+  assert.equal(invalidStatus.status, 422);
+  assert.ok(invalidStatus.data.errors.publishingStatus);
+
+  const missingEvent = await api(
+    `/admin/events/${missingId}/publishing-status`,
+    {
+      method: "PATCH",
+      token: adminToken,
+      body: { publishingStatus: "hidden" },
+    },
+  );
+  assert.equal(missingEvent.status, 404);
+
+  const invalidEventId = await api("/admin/events/not-an-id/publishing-status", {
     method: "PATCH",
     token: adminToken,
-    body: { approvalStatus: "approved" },
-  });
-  assert.equal(missingApproval.status, 404);
-
-  const invalidEventId = await api("/admin/events/not-an-id/approval", {
-    method: "PATCH",
-    token: adminToken,
-    body: { approvalStatus: "approved" },
+    body: { publishingStatus: "hidden" },
   });
   assert.equal(invalidEventId.status, 400);
 
@@ -693,14 +771,21 @@ test("admin stats, event moderation, user management, and report review work thr
     method: "POST",
     token: ownerToken,
     body: {
-      reason: "Duplicate listing",
-      details: "The same event was posted twice with a different title.",
+      reason: "  Duplicate\u0000 listing  ",
+      details:
+        "The same event was posted twice with a different title.\u0001\u0001",
     },
   });
   assert.equal(submittedReport.status, 201);
   assert.equal(submittedReport.data.report.status, "open");
   assert.equal(submittedReport.data.report.eventId, eventApprovedId);
+  assert.equal(submittedReport.data.report.reason, "Duplicate listing");
+  assert.equal(
+    submittedReport.data.report.details,
+    "The same event was posted twice with a different title.",
+  );
   assert.equal(state.createdReports.length, 1);
+  assert.equal(state.createdReports[0].reason, "Duplicate listing");
 
   const duplicateReport = await api(`/events/${eventApprovedId}/report`, {
     method: "POST",

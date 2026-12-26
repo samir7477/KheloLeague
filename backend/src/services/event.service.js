@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import Event, { EVENT_APPROVAL_STATUSES } from "../models/Event.js";
+import Event, { EVENT_PUBLISHING_STATUSES } from "../models/Event.js";
 import ApiError from "../utils/ApiError.js";
 import {
   validateEventInput,
@@ -9,6 +9,11 @@ import { toPublicEvent } from "../utils/public-event.js";
 import { cleanupUnreferencedEventPoster } from "./image-storage.service.js";
 import { assertPosterUploadOwnedByUser } from "./poster-authorization.service.js";
 import { getActiveEventDateCutoff, isEventExpired } from "../utils/event-status.js";
+import {
+  buildPublishedEventFilter,
+  buildPublishingStatusFilter,
+  isEventPublished,
+} from "../utils/event-publishing.js";
 
 function throwValidationError(errors) {
   if (Object.keys(errors).length > 0) {
@@ -39,9 +44,9 @@ export function assertValidEventId(id) {
   }
 }
 
-export async function getApprovedEvents(query = {}) {
+export async function getPublishedEvents(query = {}) {
   const filter = {
-    approvalStatus: EVENT_APPROVAL_STATUSES.APPROVED,
+    ...buildPublishedEventFilter(),
     eventDate: { $gte: getActiveEventDateCutoff() },
   };
 
@@ -92,9 +97,9 @@ export async function getEventById(id, user = null) {
   const requesterId = user?._id ?? user?.id;
   const isOwner =
     requesterId != null && String(requesterId) === eventOwnerId(event);
-  const isApproved = event.approvalStatus === EVENT_APPROVAL_STATUSES.APPROVED;
+  const isPublished = isEventPublished(event);
 
-  if (!isApproved && !isOwner && !isAdmin(user)) {
+  if (!isPublished && !isOwner && !isAdmin(user)) {
     throw new ApiError(404, "Event not found.");
   }
 
@@ -110,18 +115,18 @@ export async function getCurrentUserEvents(userId, query = {}) {
     userId,
     eventDate: { $gte: getActiveEventDateCutoff() },
   };
-  const requestedStatus = query?.approvalStatus;
+  const requestedStatus = query?.publishingStatus;
 
   if (requestedStatus !== undefined && requestedStatus !== "") {
     if (
       typeof requestedStatus !== "string" ||
-      !Object.values(EVENT_APPROVAL_STATUSES).includes(requestedStatus)
+      !Object.values(EVENT_PUBLISHING_STATUSES).includes(requestedStatus)
     ) {
       throw new ApiError(422, "Please fix the highlighted fields.", {
-        approvalStatus: "Approval status must be pending, approved, or rejected.",
+        publishingStatus: "Publishing status must be published or hidden.",
       });
     }
-    filter.approvalStatus = requestedStatus;
+    Object.assign(filter, buildPublishingStatusFilter(requestedStatus));
   }
 
   const events = await Event.find(filter).sort({ createdAt: -1 }).lean();
@@ -147,7 +152,7 @@ export async function createEvent(userId, input = {}) {
   const event = await Event.create({
     userId,
     ...values,
-    approvalStatus: EVENT_APPROVAL_STATUSES.PENDING,
+    publishingStatus: EVENT_PUBLISHING_STATUSES.PUBLISHED,
   });
 
   return toPublicEvent(event);

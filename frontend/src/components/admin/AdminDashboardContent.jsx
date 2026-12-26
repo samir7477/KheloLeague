@@ -102,8 +102,8 @@ export default function AdminDashboardContent() {
             Platform overview
           </h1>
           <p className="mt-3 max-w-2xl text-base leading-7 text-muted">
-            Monitor submitted events, moderate pending approvals, manage user accounts, and
-            review reported listings.
+            Monitor posted events, hide inappropriate listings, manage user accounts, and
+            review reported events.
           </p>
         </div>
 
@@ -148,19 +148,19 @@ export default function AdminDashboardContent() {
                   Events
                 </h2>
                 <p className="mt-1 text-sm text-muted">
-                  All user-submitted events and their approval status.
+                  All user-posted events and their publishing status.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button href="/admin/events" variant="outline" size="sm">
                   All Events
                 </Button>
-                <Button href="/admin/events/pending" size="sm">
-                  Review Pending
+                <Button href="/admin/events/hidden" size="sm">
+                  Review Hidden
                 </Button>
               </div>
             </div>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="mt-4 grid gap-4 sm:grid-cols-3">
               <MetricCard
                 label="Total events"
                 value={stats.events.total}
@@ -168,20 +168,14 @@ export default function AdminDashboardContent() {
                 tone="blue"
               />
               <MetricCard
-                label="Pending"
-                value={stats.events.pending}
-                icon={Clock}
-                tone="orange"
-              />
-              <MetricCard
-                label="Approved"
-                value={stats.events.approved}
+                label="Published"
+                value={stats.events.published}
                 icon={CheckCircle2}
                 tone="green"
               />
               <MetricCard
-                label="Rejected"
-                value={stats.events.rejected}
+                label="Hidden"
+                value={stats.events.hidden}
                 icon={XCircle}
                 tone="red"
               />

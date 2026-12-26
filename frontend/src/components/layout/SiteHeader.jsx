@@ -26,7 +26,7 @@ export default function SiteHeader({
   return (
     <header className="sticky top-0 z-40 border-b border-border/80 bg-surface/85 backdrop-blur-md">
       <Container className="flex h-16 items-center justify-between gap-4">
-        <BrandLogo />
+        <BrandLogo preload />
 
         <div className="hidden items-center gap-2 lg:flex">
           <nav aria-label="Primary" className="flex items-center gap-0.5">

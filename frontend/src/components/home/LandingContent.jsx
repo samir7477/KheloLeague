@@ -14,7 +14,7 @@ import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import FormAlert from "@/components/ui/FormAlert";
 import Section from "@/components/ui/Section";
-import { getApprovedEvents } from "@/services/events.service";
+import { getPublishedEvents } from "@/services/events.service";
 import { filterEvents, hasActiveFilters } from "@/utils/event-filters";
 import Hero from "./Hero";
 
@@ -38,7 +38,7 @@ function LoadingEvents() {
       </div>
       <p className="mt-3 flex items-center gap-2 text-sm font-medium text-muted">
         <Loader2 className="size-4 animate-spin text-blue" aria-hidden="true" />
-        Loading approved events...
+        Loading events...
       </p>
       <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
         {[0, 1, 2].map((item) => (
@@ -64,7 +64,7 @@ export default function LandingContent() {
     setError("");
 
     try {
-      const data = await getApprovedEvents();
+      const data = await getPublishedEvents();
       setEvents(data.events ?? []);
     } catch (loadError) {
       setError(
@@ -163,8 +163,8 @@ export default function LandingContent() {
             title={filtersActive ? "Matching Events" : "Upcoming Events"}
             description={
               filtersActive
-                ? "Approved events matching your search."
-                : "Approved events happening around you, sorted by event date."
+                ? "Published events matching your search."
+                : "Published events happening around you, sorted by event date."
             }
             icon={CalendarDays}
             tone="default"
@@ -177,12 +177,12 @@ export default function LandingContent() {
                 <SearchX className="size-6" aria-hidden="true" />
               </span>
               <h2 className="mt-4 text-xl font-semibold text-midnight">
-                {events.length === 0 ? "No approved events yet" : "No events found"}
+                {events.length === 0 ? "No events posted yet" : "No events found"}
               </h2>
               <p className="mt-2 text-sm leading-6 text-muted">
                 {events.length === 0
-                  ? "New events appear here once they are approved by an admin. Have an event to share? Post it from your dashboard."
-                  : "Try a different event name or location, or clear your search to see all approved events."}
+                  ? "New events appear here as soon as they are posted. Have an event to share? Post it from your dashboard."
+                  : "Try a different event name or location, or clear your search to see all published events."}
               </p>
               <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
                 {filtersActive ? (

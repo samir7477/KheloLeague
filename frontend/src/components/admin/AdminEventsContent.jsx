@@ -19,15 +19,14 @@ import { cn } from "@/utils/cn";
 
 const FILTER_LINKS = [
   { key: "", label: "All Events", href: "/admin/events" },
-  { key: "pending", label: "Pending", href: "/admin/events/pending" },
-  { key: "approved", label: "Approved", href: "/admin/events/approved" },
-  { key: "rejected", label: "Rejected", href: "/admin/events/rejected" },
+  { key: "published", label: "Published", href: "/admin/events/published" },
+  { key: "hidden", label: "Hidden", href: "/admin/events/hidden" },
 ];
 
 export default function AdminEventsContent({
-  status = "",
-  title = "All Submitted Events",
-  description = "Review every event submitted by Khelo League users and moderate their approval status.",
+  publishingStatus = "",
+  title = "All Events",
+  description = "Review every event posted to Khelo League, hide inappropriate listings, or delete them permanently.",
 }) {
   const [events, setEvents] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -42,7 +41,7 @@ export default function AdminEventsContent({
 
     try {
       const data = await getAdminEvents({
-        approvalStatus: status || undefined,
+        publishingStatus: publishingStatus || undefined,
         search: appliedSearch || undefined,
       });
       setEvents(data.events ?? []);
@@ -51,7 +50,7 @@ export default function AdminEventsContent({
     } finally {
       setIsLoading(false);
     }
-  }, [appliedSearch, status]);
+  }, [appliedSearch, publishingStatus]);
 
   useEffect(() => {
     loadEvents();
@@ -61,7 +60,10 @@ export default function AdminEventsContent({
     setNotice(message || "Event updated successfully.");
     setError("");
     setEvents((current) => {
-      if (status && updatedEvent.approvalStatus !== status) {
+      if (
+        publishingStatus &&
+        updatedEvent.publishingStatus !== publishingStatus
+      ) {
         return current.filter((event) => event.id !== updatedEvent.id);
       }
       return current.map((event) =>
@@ -125,11 +127,11 @@ export default function AdminEventsContent({
 
       <div
         role="group"
-        aria-label="Filter admin events by approval status"
+        aria-label="Filter admin events by publishing status"
         className="flex flex-wrap gap-2"
       >
         {FILTER_LINKS.map((filter) => {
-          const isActive = status === filter.key;
+          const isActive = publishingStatus === filter.key;
 
           return (
             <Link
@@ -215,7 +217,7 @@ export default function AdminEventsContent({
           <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted">
             {appliedSearch
               ? "No events match your search in this category. Try a different keyword."
-              : "There are no submitted events in this category yet."}
+              : "There are no events in this category yet."}
           </p>
           {appliedSearch ? (
             <Button type="button" variant="outline" className="mt-5" onClick={clearSearch}>
