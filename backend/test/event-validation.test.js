@@ -5,6 +5,10 @@ import {
   validateEventUpdateInput,
 } from "../src/utils/event-validation.js";
 
+const validPosterPublicId = "khelo-league/event-poster-valid123";
+const validPosterUrl =
+  "https://res.cloudinary.com/demo/image/upload/v1/khelo-league/event-poster-valid123.jpg";
+
 const validEvent = {
   title: "Khelo League Summer Cup",
   description: "A community sports tournament for local teams.",
@@ -14,7 +18,8 @@ const validEvent = {
   villageTownCity: "Pune",
   district: "Pune",
   state: "Maharashtra",
-  posterUrl: "https://example.com/poster.jpg",
+  posterUrl: validPosterUrl,
+  posterPublicId: validPosterPublicId,
   mapLocation: "https://maps.example.com/shivaji-ground",
   entryFee: 250,
   organiserName: "Pune Sports Club",
@@ -34,6 +39,7 @@ test("event validation normalizes a complete valid payload", () => {
   assert.equal(values.district, validEvent.district);
   assert.equal(values.state, validEvent.state);
   assert.equal(values.posterUrl, validEvent.posterUrl);
+  assert.equal(values.posterPublicId, validEvent.posterPublicId);
   assert.equal(values.mapLocation, validEvent.mapLocation);
   assert.equal(values.entryFee, 250);
   assert.equal(values.organiserName, validEvent.organiserName);
@@ -64,12 +70,14 @@ test("event validation requires all required fields and allows optional fields t
   const withoutOptional = validateEventInput({
     ...validEvent,
     posterUrl: undefined,
+    posterPublicId: undefined,
     mapLocation: "",
     startTime: "",
     entryFee: undefined,
   });
   assert.deepEqual(withoutOptional.errors, {});
   assert.equal(withoutOptional.values.posterUrl, null);
+  assert.equal(withoutOptional.values.posterPublicId, null);
   assert.equal(withoutOptional.values.mapLocation, null);
   assert.equal(withoutOptional.values.startTime, null);
   assert.equal(withoutOptional.values.entryFee, null);
@@ -153,6 +161,80 @@ test("event validation only accepts managed poster references that match the URL
     posterPublicId: "other-folder/event-poster-123",
   });
   assert.match(wrongFolder.errors.posterPublicId, /valid poster reference/i);
+
+  for (const [url, expectedField] of [
+    ["https://example.com/poster.jpg", "posterUrl"],
+    ["http://res.cloudinary.com/demo/image/upload/v1/khelo-league/event-poster-123.jpg", "posterUrl"],
+    ["/uploads/events/legacy.png", "posterUrl"],
+    ["../uploads/events/legacy.png", "posterUrl"],
+    ["//res.cloudinary.com/demo/image/upload/v1/khelo-league/event-poster-123.jpg", "posterUrl"],
+    ["javascript:alert(1)", "posterUrl"],
+    ["https://res.cloudinary.com.evil.example/demo/image/upload/v1/khelo-league/event-poster-123.jpg", "posterUrl"],
+    ["https://res.cloudinary.com/demo/image/upload/v1/khelo-league/event-poster-123.webp", "posterUrl"],
+  ]) {
+    const result = validateEventInput({
+      ...validEvent,
+      posterUrl: url,
+      posterPublicId: posterPublicId,
+    });
+    assert.ok(result.errors[expectedField], `expected ${url} to be rejected`);
+  }
+
+  const withoutReference = validateEventInput({
+    ...validEvent,
+    posterUrl,
+    posterPublicId: undefined,
+  });
+  assert.match(withoutReference.errors.posterPublicId, /reference/i);
+
+  const referenceWithoutUrl = validateEventInput({
+    ...validEvent,
+    posterUrl: "",
+    posterPublicId,
+  });
+  assert.match(referenceWithoutUrl.errors.posterPublicId, /Poster URL is required/i);
+});
+
+test("event update validation preserves an unchanged existing poster and rejects replacement legacy paths", () => {
+  const legacyUrl = "/uploads/events/legacy-local.png";
+
+  const unchangedLegacy = validateEventUpdateInput(
+    { title: "Legacy event updated", posterUrl: legacyUrl },
+    { existingPosterUrl: legacyUrl, existingPosterPublicId: null },
+  );
+  assert.deepEqual(unchangedLegacy.errors, {});
+  assert.equal(unchangedLegacy.values.posterUrl, legacyUrl);
+
+  const legacyWithReference = validateEventUpdateInput(
+    { posterUrl: legacyUrl, posterPublicId: "khelo-league/event-poster-stolen" },
+    { existingPosterUrl: legacyUrl, existingPosterPublicId: null },
+  );
+  assert.match(legacyWithReference.errors.posterPublicId, /match/i);
+
+  const newLegacyPath = validateEventUpdateInput(
+    { posterUrl: "/uploads/events/other.png", posterPublicId: validPosterPublicId },
+    { existingPosterUrl: legacyUrl, existingPosterPublicId: null },
+  );
+  assert.ok(newLegacyPath.errors.posterUrl);
+
+  const unchangedCloudinary = validateEventUpdateInput(
+    { posterUrl: validPosterUrl },
+    {
+      existingPosterUrl: validPosterUrl,
+      existingPosterPublicId: validPosterPublicId,
+    },
+  );
+  assert.deepEqual(unchangedCloudinary.errors, {});
+  assert.equal(unchangedCloudinary.values.posterUrl, validPosterUrl);
+
+  const changedCloudinaryReference = validateEventUpdateInput(
+    { posterUrl: validPosterUrl, posterPublicId: "khelo-league/event-poster-other" },
+    {
+      existingPosterUrl: validPosterUrl,
+      existingPosterPublicId: validPosterPublicId,
+    },
+  );
+  assert.match(changedCloudinaryReference.errors.posterPublicId, /match/i);
 });
 
 test("event validation ignores forbidden and server-managed fields on create", () => {

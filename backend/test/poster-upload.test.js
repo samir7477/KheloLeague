@@ -13,6 +13,7 @@ Object.assign(process.env, {
 const { v2: cloudinary } = await import("cloudinary");
 const { env } = await import("../src/config/env.js");
 const { default: Event } = await import("../src/models/Event.js");
+const { default: PosterUpload } = await import("../src/models/PosterUpload.js");
 const { default: User } = await import("../src/models/User.js");
 const {
   MAX_IMAGE_BYTES,
@@ -37,6 +38,23 @@ const WEBP_BYTES = Buffer.concat([
 const GIF_BYTES = Buffer.from("GIF89a\u0001\u0000\u0001\u0000");
 const SVG_BYTES = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
 const PDF_BYTES = Buffer.from("%PDF-1.7\n");
+
+const uploadOwnerId = "507f1f77bcf86cd799439011";
+
+function stubPosterUploadRecords(t) {
+  const records = [];
+  const originalCreate = PosterUpload.create;
+
+  PosterUpload.create = async (data) => {
+    records.push({ ...data });
+    return { ...data };
+  };
+  t.after(() => {
+    PosterUpload.create = originalCreate;
+  });
+
+  return records;
+}
 
 function installCloudinaryStub(t) {
   const originalUploadStream = cloudinary.uploader.upload_stream;
@@ -156,8 +174,9 @@ test("image validation accepts JPG and PNG including exactly 2 MB and rejects in
 
 test("poster and profile uploads use Cloudinary folder, secure URLs, compression, and unique public IDs", async (t) => {
   const cloud = installCloudinaryStub(t);
+  const records = stubPosterUploadRecords(t);
 
-  const jpg = await saveEventPoster(JPG_BYTES, "image/jpeg");
+  const jpg = await saveEventPoster(JPG_BYTES, "image/jpeg", uploadOwnerId);
   assert.match(jpg.url, /^https:\/\/res\.cloudinary\.com\/test-cloud\//);
   assert.match(jpg.publicId, /^khelo-league\/event-poster-[0-9a-f-]+$/);
   assert.equal(jpg.mime, "image/jpeg");
@@ -166,13 +185,30 @@ test("poster and profile uploads use Cloudinary folder, secure URLs, compression
     PNG_BYTES,
     Buffer.alloc(MAX_IMAGE_BYTES - PNG_BYTES.length),
   ]);
-  const png = await saveEventPoster(exactLimit, "image/png");
+  const png = await saveEventPoster(
+    exactLimit,
+    "image/png",
+    uploadOwnerId,
+  );
   assert.match(png.publicId, /^khelo-league\/event-poster-[0-9a-f-]+$/);
   assert.notEqual(png.publicId, jpg.publicId);
   assert.equal(png.url.startsWith("https://"), true);
 
+  assert.equal(records.length, 2);
+  assert.deepEqual(records[0], {
+    userId: uploadOwnerId,
+    publicId: jpg.publicId,
+    url: jpg.url,
+  });
+  assert.deepEqual(records[1], {
+    userId: uploadOwnerId,
+    publicId: png.publicId,
+    url: png.url,
+  });
+
   const profile = await saveProfileImage(PNG_BYTES, "image/png");
   assert.match(profile.publicId, /^khelo-league\/profile-picture-[0-9a-f-]+$/);
+  assert.equal(records.length, 2);
 
   assert.equal(cloud.uploadCalls.length, 3);
   for (const call of cloud.uploadCalls) {
@@ -262,6 +298,26 @@ test("legacy poster cleanup safely ignores missing files and path traversal", as
   assert.equal(await cleanupUnreferencedEventPoster({}), false);
 });
 
+test("poster upload owns the asset and rolls back the upload when recording fails", async (t) => {
+  const cloud = installCloudinaryStub(t);
+  const originalCreate = PosterUpload.create;
+
+  PosterUpload.create = async () => {
+    throw new Error("database unavailable");
+  };
+  t.after(() => {
+    PosterUpload.create = originalCreate;
+  });
+
+  await assert.rejects(
+    () => saveEventPoster(PNG_BYTES, "image/png", uploadOwnerId),
+    { statusCode: 502 },
+  );
+  assert.equal(cloud.uploadCalls.length, 1);
+  assert.equal(cloud.destroyCalls.length, 1);
+  assert.match(cloud.destroyCalls[0].publicId, /^khelo-league\/event-poster-/);
+});
+
 test("uploads fail clearly when Cloudinary credentials are missing", async () => {
   const original = { ...env.cloudinary };
   env.cloudinary.cloudName = "";
@@ -269,9 +325,12 @@ test("uploads fail clearly when Cloudinary credentials are missing", async () =>
   env.cloudinary.apiSecret = "";
 
   try {
-    await assert.rejects(() => saveEventPoster(PNG_BYTES, "image/png"), {
-      statusCode: 503,
-    });
+    await assert.rejects(
+      () => saveEventPoster(PNG_BYTES, "image/png", uploadOwnerId),
+      {
+        statusCode: 503,
+      },
+    );
   } finally {
     Object.assign(env.cloudinary, original);
   }

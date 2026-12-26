@@ -18,6 +18,7 @@ Object.assign(process.env, {
 
 const { createApp } = await import("../src/app.js");
 const { default: Event } = await import("../src/models/Event.js");
+const { default: PosterUpload } = await import("../src/models/PosterUpload.js");
 const { default: User } = await import("../src/models/User.js");
 const { signAuthToken } = await import("../src/utils/auth-token.js");
 const { Writable } = await import("node:stream");
@@ -25,7 +26,14 @@ const { v2: cloudinary } = await import("cloudinary");
 
 function stubPosterUpload(t) {
   const originalUploadStream = cloudinary.uploader.upload_stream;
+  const originalPosterUploadCreate = PosterUpload.create;
   const uploads = [];
+  const records = [];
+
+  PosterUpload.create = async (data) => {
+    records.push({ ...data });
+    return { ...data };
+  };
 
   cloudinary.uploader.upload_stream = (options, callback) => {
     const chunks = [];
@@ -50,9 +58,10 @@ function stubPosterUpload(t) {
 
   t.after(() => {
     cloudinary.uploader.upload_stream = originalUploadStream;
+    PosterUpload.create = originalPosterUploadCreate;
   });
 
-  return uploads;
+  return { uploads, records };
 }
 
 const ownerId = "507f1f77bcf86cd799439011";
@@ -135,7 +144,7 @@ const validEventPayload = {
   villageTownCity: "Satara",
   district: "Satara",
   state: "Maharashtra",
-  posterUrl: "https://example.com/new-poster.jpg",
+  posterUrl: null,
   mapLocation: "https://maps.example.com/community-hall",
   entryFee: 150,
   organiserName: "Satara Sports Group",
@@ -623,7 +632,7 @@ test("event API routes enforce validation, authentication, ownership, and visibi
   );
 
   // Poster upload is authenticated, validates real image bytes, and uploads to Cloudinary.
-  const uploads = stubPosterUpload(t);
+  const { uploads, records: posterUploadRecords } = stubPosterUpload(t);
   const pngBytes = Buffer.from([
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
   ]);
@@ -679,4 +688,8 @@ test("event API routes enforce validation, authentication, ownership, and visibi
   assert.equal(uploads[0].options.resource_type, "image");
   assert.equal(uploads[0].options.quality, "auto:good");
   assert.equal(uploads[0].buffer.equals(pngBytes), true);
+  assert.equal(posterUploadRecords.length, 1);
+  assert.equal(posterUploadRecords[0].userId, ownerId);
+  assert.equal(posterUploadRecords[0].publicId, uploaded.publicId);
+  assert.equal(posterUploadRecords[0].url, uploaded.url);
 });

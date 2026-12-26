@@ -9,6 +9,7 @@ import {
   isManagedPublicId,
   uploadImageBuffer,
 } from "./cloudinary.service.js";
+import { recordPosterUpload } from "./poster-authorization.service.js";
 
 const moduleDirectory = path.dirname(fileURLToPath(import.meta.url));
 
@@ -111,9 +112,33 @@ export function validateImageUpload(buffer, declaredType) {
   return detected;
 }
 
-export async function saveEventPoster(buffer, declaredType) {
+export async function saveEventPoster(buffer, declaredType, ownerId) {
+  if (!ownerId) {
+    throw new ApiError(401, "Authentication required. Please log in.");
+  }
+
   const detected = validateImageUpload(buffer, declaredType);
   const uploaded = await uploadImageBuffer(buffer, { kind: "event-poster" });
+
+  try {
+    await recordPosterUpload({
+      userId: ownerId,
+      publicId: uploaded.publicId,
+      url: uploaded.url,
+    });
+  } catch (error) {
+    // The upload was never attached to an event, so remove the orphaned asset.
+    try {
+      await deleteCloudinaryImage(uploaded.publicId);
+    } catch {
+      // Cleanup is best-effort; the original failure is returned below.
+    }
+    if (error instanceof ApiError) throw error;
+    throw new ApiError(
+      502,
+      "Unable to save the poster upload. Please try again.",
+    );
+  }
 
   return {
     mime: detected.mime,

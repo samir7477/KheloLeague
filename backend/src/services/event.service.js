@@ -7,10 +7,15 @@ import {
 } from "../utils/event-validation.js";
 import { toPublicEvent } from "../utils/public-event.js";
 import { cleanupUnreferencedEventPoster } from "./image-storage.service.js";
+import { assertPosterUploadOwnedByUser } from "./poster-authorization.service.js";
 import { getActiveEventDateCutoff, isEventExpired } from "../utils/event-status.js";
 
 function throwValidationError(errors) {
   if (Object.keys(errors).length > 0) {
+    const posterError = errors.posterUrl || errors.posterPublicId;
+    if (posterError) {
+      throw new ApiError(400, posterError, errors);
+    }
     throw new ApiError(422, "Please fix the highlighted fields.", errors);
   }
 }
@@ -131,6 +136,14 @@ export async function createEvent(userId, input = {}) {
   const { values, errors } = validateEventInput(input);
   throwValidationError(errors);
 
+  if (values.posterUrl) {
+    await assertPosterUploadOwnedByUser({
+      userId: String(userId),
+      publicId: values.posterPublicId,
+      url: values.posterUrl,
+    });
+  }
+
   const event = await Event.create({
     userId,
     ...values,
@@ -161,10 +174,6 @@ async function loadOwnedEvent(id, userId, action) {
 export async function updateEvent(id, userId, input = {}) {
   const event = await loadOwnedEvent(id, userId, "update");
 
-  const { values, errors } = validateEventUpdateInput(input);
-  throwValidationError(errors);
-
-  const updateValues = { ...values };
   const oldPosterPublicId =
     typeof event.posterPublicId === "string" && event.posterPublicId
       ? event.posterPublicId
@@ -173,6 +182,14 @@ export async function updateEvent(id, userId, input = {}) {
     typeof event.posterUrl === "string" && event.posterUrl
       ? event.posterUrl
       : null;
+
+  const { values, errors } = validateEventUpdateInput(input, {
+    existingPosterUrl: oldPosterUrl,
+    existingPosterPublicId: oldPosterPublicId,
+  });
+  throwValidationError(errors);
+
+  const updateValues = { ...values };
   let posterToCleanup = null;
 
   if (Object.prototype.hasOwnProperty.call(updateValues, "posterUrl")) {
@@ -183,6 +200,14 @@ export async function updateEvent(id, userId, input = {}) {
       if (oldPosterPublicId) updateValues.posterPublicId = oldPosterPublicId;
       else delete updateValues.posterPublicId;
     } else {
+      if (newPosterUrl) {
+        await assertPosterUploadOwnedByUser({
+          userId: String(userId),
+          publicId: updateValues.posterPublicId,
+          url: newPosterUrl,
+        });
+      }
+
       if (!Object.prototype.hasOwnProperty.call(updateValues, "posterPublicId")) {
         updateValues.posterPublicId = null;
       }

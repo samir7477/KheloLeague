@@ -18,6 +18,7 @@ Object.assign(process.env, {
 
 const { createApp } = await import("../src/app.js");
 const { default: Event } = await import("../src/models/Event.js");
+const { default: PosterUpload } = await import("../src/models/PosterUpload.js");
 const { default: User } = await import("../src/models/User.js");
 const { default: Report } = await import("../src/models/Report.js");
 const { signAuthToken } = await import("../src/utils/auth-token.js");
@@ -81,6 +82,7 @@ async function startServer(t, state) {
     eventFindByIdAndDelete: Event.findByIdAndDelete,
     eventCreate: Event.create,
     eventExists: Event.exists,
+    posterUploadFindOne: PosterUpload.findOne,
     userFindById: User.findById,
     userExists: User.exists,
     reportUpdateMany: Report.updateMany,
@@ -195,6 +197,13 @@ async function startServer(t, state) {
     return null;
   };
 
+  PosterUpload.findOne = (query = {}) => ({
+    lean: async () =>
+      (state.posterUploads ?? []).find(
+        (upload) => upload.publicId === query.publicId,
+      ) ?? null,
+  });
+
   Report.updateMany = async (filter, update) => {
     state.reportUpdates.push({ filter, update });
     return { modifiedCount: 0 };
@@ -218,6 +227,7 @@ async function startServer(t, state) {
     Event.findByIdAndDelete = originals.eventFindByIdAndDelete;
     Event.create = originals.eventCreate;
     Event.exists = originals.eventExists;
+    PosterUpload.findOne = originals.posterUploadFindOne;
     User.findById = originals.userFindById;
     User.exists = originals.userExists;
     Report.updateMany = originals.reportUpdateMany;
@@ -264,6 +274,18 @@ test("event create/update/delete saves Cloudinary references and cleans up old i
         posterUrl: "/uploads/events/legacy-local.png",
         posterPublicId: null,
       }),
+    ],
+    posterUploads: [
+      {
+        userId: ownerId,
+        publicId: "khelo-league/event-poster-created1",
+        url: "https://res.cloudinary.com/test-cloud/image/upload/v1/khelo-league/event-poster-created1.jpg",
+      },
+      {
+        userId: ownerId,
+        publicId: newPublicId,
+        url: newUrl,
+      },
     ],
     created: [],
     updates: [],
@@ -312,7 +334,7 @@ test("event create/update/delete saves Cloudinary references and cleans up old i
       posterPublicId: "khelo-league/event-poster-mismatch",
     },
   });
-  assert.equal(invalidReplacement.status, 422);
+  assert.equal(invalidReplacement.status, 400);
   assert.equal(
     server.calls.some((entry) => entry.startsWith("destroy:")),
     false,

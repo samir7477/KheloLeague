@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { env } from "./env.js";
 import Event from "../models/Event.js";
+import PosterUpload from "../models/PosterUpload.js";
 import Report from "../models/Report.js";
 
 /**
@@ -45,6 +46,7 @@ export async function connectDB() {
   await ensureOptionalContactIndex("phone");
   await mongoose.connection.collection("users").createIndex({ accountStatus: 1 });
   await Event.createIndexes();
+  await PosterUpload.createIndexes();
   await Report.createIndexes();
   console.log(`MongoDB connected: ${mongoose.connection.name}`);
 }

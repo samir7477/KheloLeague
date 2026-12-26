@@ -45,7 +45,11 @@ export const createEvent = asyncHandler(async (req, res) => {
 });
 
 export const uploadPoster = asyncHandler(async (req, res) => {
-  const poster = await saveEventPoster(req.body, req.headers["content-type"]);
+  const poster = await saveEventPoster(
+    req.body,
+    req.headers["content-type"],
+    currentUserId(req),
+  );
 
   res.status(201).json({
     success: true,

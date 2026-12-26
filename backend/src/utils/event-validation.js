@@ -18,8 +18,9 @@ export const EVENT_MUTABLE_FIELDS = Object.freeze([
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const CONTACT_PATTERN = /^\+?[0-9\s().-]+$/;
-const POSTER_PROTOCOLS = new Set(["http:", "https:"]);
+const POSTER_HOST = "res.cloudinary.com";
 const POSTER_PUBLIC_ID_PATTERN = /^khelo-league\/[A-Za-z0-9_-]{1,240}$/;
+const POSTER_URL_EXTENSION_PATTERN = /^\.(?:jpe?g|png)$/i;
 
 function hasOwn(object, key) {
   return Object.prototype.hasOwnProperty.call(object, key);
@@ -97,65 +98,147 @@ function parseStartTime(value, errors) {
   return valueText;
 }
 
-function parsePosterUrl(value, errors) {
-  if (value === undefined || value === null) return null;
-  if (typeof value !== "string") {
-    errors.posterUrl = "Enter a valid poster URL.";
-    return null;
-  }
-
-  const raw = value.trim();
-  if (!raw) return null;
-  if (raw.length > 2048) {
-    errors.posterUrl = "Poster URL must be 2048 characters or fewer.";
-    return null;
-  }
-
-  if (raw.startsWith("/") && !raw.startsWith("//")) {
-    return raw;
-  }
-
+function parseCloudinaryPosterAssetPath(value) {
+  let parsed;
   try {
-    const parsed = new URL(raw);
-    if (!POSTER_PROTOCOLS.has(parsed.protocol)) {
-      errors.posterUrl = "Poster URL must start with http:// or https://.";
-      return null;
+    parsed = new URL(value);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== "https:") return null;
+  if (parsed.hostname !== POSTER_HOST || parsed.port) return null;
+  if (parsed.username || parsed.password) return null;
+  if (parsed.search || parsed.hash) return null;
+
+  let pathname;
+  try {
+    pathname = decodeURIComponent(parsed.pathname);
+  } catch {
+    return null;
+  }
+
+  if (!pathname || pathname.includes("\0")) return null;
+
+  const marker = "/image/upload/";
+  const markerIndex = pathname.indexOf(marker);
+  if (markerIndex === -1) return null;
+
+  let assetPath = pathname.slice(markerIndex + marker.length);
+  if (!assetPath || assetPath.includes("/image/upload/")) return null;
+
+  // Cloudinary URLs returned by uploads may include a version segment.
+  assetPath = assetPath.replace(/^v\d+\//, "");
+  return assetPath || null;
+}
+
+function parseCloudinaryPosterUrl(value, publicId) {
+  const assetPath = parseCloudinaryPosterAssetPath(value);
+  if (!assetPath) return false;
+
+  if (assetPath === publicId) return true;
+  if (!assetPath.startsWith(`${publicId}.`)) return false;
+
+  const extension = assetPath.slice(publicId.length);
+  return POSTER_URL_EXTENSION_PATTERN.test(extension);
+}
+
+function parsePosterFields(body, values, errors, options = {}) {
+  let posterUrl = null;
+  let posterPublicId = null;
+
+  if (body.posterUrl !== undefined && body.posterUrl !== null) {
+    if (typeof body.posterUrl !== "string") {
+      errors.posterUrl = "Enter a valid poster URL.";
+    } else {
+      posterUrl = body.posterUrl.trim() || null;
     }
-  } catch {
-    errors.posterUrl = "Enter a valid poster URL starting with http:// or https://.";
-    return null;
   }
 
-  return raw;
-}
+  if (body.posterPublicId !== undefined && body.posterPublicId !== null) {
+    if (typeof body.posterPublicId !== "string") {
+      errors.posterPublicId = "Enter a valid poster reference.";
+    } else {
+      posterPublicId = body.posterPublicId.trim() || null;
+    }
+  }
 
-function parsePosterPublicId(value, errors) {
-  if (value === undefined || value === null) return null;
-  if (typeof value !== "string") {
+  values.posterUrl = posterUrl;
+  values.posterPublicId = posterPublicId;
+
+  if (errors.posterUrl || errors.posterPublicId) return;
+
+  if (posterUrl && posterUrl.length > 2048) {
+    errors.posterUrl = "Poster URL must be 2048 characters or fewer.";
+    values.posterUrl = null;
+    return;
+  }
+
+  const existingPosterUrl =
+    typeof options.existingPosterUrl === "string" &&
+    options.existingPosterUrl.trim()
+      ? options.existingPosterUrl.trim()
+      : null;
+  const existingPosterPublicId =
+    typeof options.existingPosterPublicId === "string" &&
+    options.existingPosterPublicId.trim()
+      ? options.existingPosterPublicId.trim()
+      : null;
+
+  // Legacy local paths and older Cloudinary references on existing events stay
+  // editable when the client resends the same stored URL. A different poster
+  // reference still has to pass the strict uploaded-poster checks below.
+  if (existingPosterUrl && posterUrl === existingPosterUrl) {
+    if (posterPublicId && posterPublicId !== existingPosterPublicId) {
+      errors.posterPublicId = "Poster reference must match the existing poster.";
+      values.posterPublicId = null;
+    }
+    return;
+  }
+
+  if (!posterUrl) {
+    if (posterPublicId) {
+      errors.posterPublicId =
+        "Poster URL is required when updating the poster reference.";
+      values.posterPublicId = null;
+    }
+    return;
+  }
+
+  const assetPath = parseCloudinaryPosterAssetPath(posterUrl);
+  if (
+    !assetPath ||
+    !POSTER_URL_EXTENSION_PATTERN.test(
+      assetPath.slice(assetPath.lastIndexOf(".")),
+    )
+  ) {
+    errors.posterUrl =
+      "Poster URL must be a valid https Cloudinary image URL from an uploaded poster.";
+    values.posterUrl = null;
+    values.posterPublicId = null;
+    return;
+  }
+
+  if (!posterPublicId) {
+    errors.posterPublicId =
+      "Upload the poster and include its poster reference before saving.";
+    values.posterUrl = null;
+    return;
+  }
+
+  if (
+    posterPublicId.length > 255 ||
+    !POSTER_PUBLIC_ID_PATTERN.test(posterPublicId)
+  ) {
     errors.posterPublicId = "Enter a valid poster reference.";
-    return null;
+    values.posterPublicId = null;
+    return;
   }
 
-  const raw = value.trim();
-  if (!raw) return null;
-  if (raw.length > 255 || !POSTER_PUBLIC_ID_PATTERN.test(raw)) {
-    errors.posterPublicId = "Enter a valid poster reference.";
-    return null;
-  }
-  return raw;
-}
-
-function posterReferenceMatchesUrl(posterUrl, publicId) {
-  if (!posterUrl || !publicId) return false;
-  try {
-    const parsed = new URL(posterUrl);
-    if (parsed.protocol !== "https:") return false;
-    const pathname = decodeURIComponent(parsed.pathname);
-    return (
-      pathname.endsWith(`/${publicId}`) || pathname.includes(`/${publicId}.`)
-    );
-  } catch {
-    return false;
+  if (!parseCloudinaryPosterUrl(posterUrl, posterPublicId)) {
+    errors.posterPublicId =
+      "Poster reference must match the uploaded https poster URL.";
+    values.posterPublicId = null;
   }
 }
 
@@ -232,7 +315,7 @@ function parseContactNumber(value, errors) {
   return text;
 }
 
-function validateEventFields(body) {
+function validateEventFields(body, options = {}) {
   const values = {};
   const errors = {};
 
@@ -265,17 +348,7 @@ function validateEventFields(body) {
   );
   values.district = requiredText(body.district, "District", 2, 120, errors, "district");
   values.state = requiredText(body.state, "State", 2, 120, errors, "state");
-  values.posterUrl = parsePosterUrl(body.posterUrl, errors);
-  values.posterPublicId = parsePosterPublicId(body.posterPublicId, errors);
-  if (
-    values.posterPublicId &&
-    (!values.posterUrl ||
-      !posterReferenceMatchesUrl(values.posterUrl, values.posterPublicId))
-  ) {
-    errors.posterPublicId =
-      "Poster reference must match the uploaded HTTPS poster URL.";
-    values.posterPublicId = null;
-  }
+  parsePosterFields(body, values, errors, options);
   values.mapLocation = parseMapLocation(body.mapLocation, errors);
   values.entryFee = parseEntryFee(body.entryFee, errors);
   values.organiserName = requiredText(
@@ -305,7 +378,7 @@ export function validateEventInput(body = {}) {
   return validateEventFields(body);
 }
 
-export function validateEventUpdateInput(body = {}) {
+export function validateEventUpdateInput(body = {}, options = {}) {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
     return invalidBodyResult();
   }
@@ -326,7 +399,10 @@ export function validateEventUpdateInput(body = {}) {
     };
   }
 
-  const { values, errors: allErrors } = validateEventFields(partialBody);
+  const { values, errors: allErrors } = validateEventFields(
+    partialBody,
+    options,
+  );
   const errors = {};
 
   for (const field of EVENT_MUTABLE_FIELDS) {
